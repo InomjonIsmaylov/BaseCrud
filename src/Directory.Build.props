@@ -12,7 +12,7 @@
         patch version, so an EF Core patch bump is not a release of these packages.
   -->
   <PropertyGroup>
-    <Version>10.0.0</Version>
+    <Version>10.0.1</Version>
   </PropertyGroup>
 
 </Project>
