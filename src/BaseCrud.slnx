@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="BaseCrud.Abstractions/BaseCrud.Abstractions.csproj" />
+  <Project Path="BaseCrud.ALL/BaseCrud.ALL.csproj" />
+  <Project Path="BaseCrud.EntityFrameworkCore/BaseCrud.EntityFrameworkCore.csproj" />
+  <Project Path="BaseCrud.PrimeNg/BaseCrud.PrimeNg.csproj" />
+  <Project Path="BaseCrud/BaseCrud.csproj" />
+  <Project Path="Tester/Tester.csproj" />
+  <Project Path="WebTester/WebTester.csproj" />
+</Solution>
