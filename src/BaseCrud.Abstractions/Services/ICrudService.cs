@@ -42,6 +42,25 @@ public interface ICrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets all entities by executing query to database table and maps entities to <typeparamref name="TResult" />
+    /// </summary>
+    /// <typeparam name="TResult">Registered DTO type that maps the entity</typeparam>
+    /// <param name="dataTableMeta">Meta data as <see cref="IDataTableMetaData" /></param>
+    /// <param name="userProfile"><see cref="IUserProfile{TUserKey}" /> value or <see langword="null"/> when user is unauthorized</param>
+    /// <param name="customAction">Additional custom action to perform over query</param>
+    /// <param name="cancellationToken">Token to cancel long execution</param>
+    /// <returns>
+    ///     <see cref="QueryResult{TResult}" /> of entities, wrapped with <see cref="ServiceResult{T}"/>
+    /// </returns>
+    /// <exception cref="OperationCanceledException" />
+    Task<ServiceResult<QueryResult<TResult>>> GetAllAsync<TResult>(
+        IDataTableMetaData dataTableMeta,
+        IUserProfile<TUserKey>? userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>;
+
+    /// <summary>
     ///     Gets the first entity by executing query to database table
     /// </summary>
     /// <param name="id">The id of the entity</param>
@@ -78,6 +97,26 @@ public interface ICrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    ///     Gets the first entity by executing query to database table and maps to <typeparamref name="TResult" />
+    /// </summary>
+    /// <typeparam name="TResult">Registered DTO type that maps the entity</typeparam>
+    /// <param name="id">PK of the Entity</param>
+    /// <param name="userProfile"><see cref="IUserProfile{TUserKey}" /> value or <see langword="null"/> when user is unauthorized</param>
+    /// <param name="customAction">Additional custom action to perform over query</param>
+    /// <param name="cancellationToken">Token to cancel long execution</param>
+    /// <returns>
+    ///     The first entity mapped as <typeparamref name="TResult" /> or <see langword="null" /> taken by executing query to
+    ///     database table, wrapped with <see cref="ServiceResult{T}"/>
+    /// </returns>
+    /// <exception cref="OperationCanceledException" />
+    Task<ServiceResult<TResult?>> GetByIdAsync<TResult>(
+        TKey id,
+        IUserProfile<TUserKey>? userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>;
+
+    /// <summary>
     ///     Gets the <see cref="IAsyncEnumerable{TEntity}" /> of <typeparamref name="TEntity"/> by executing query to database table
     /// </summary>
     /// <param name="userProfile"><see cref="IUserProfile{TUserKey}" /> value or <see langword="null"/> when user is unauthorized</param>
@@ -107,6 +146,23 @@ public interface ICrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>
         IUserProfile<TUserKey> userProfile,
         Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    ///     Gets the <see cref="IAsyncEnumerable{TResult}" /> of <typeparamref name="TResult"/> by executing query to database table
+    /// </summary>
+    /// <typeparam name="TResult">Registered DTO type that maps the entity</typeparam>
+    /// <param name="userProfile"><see cref="IUserProfile{TUserKey}" /> value or <see langword="null"/> when user is unauthorized</param>
+    /// <param name="customAction">Additional custom action to perform over query</param>
+    /// <param name="cancellationToken">Token to cancel long execution</param>
+    /// <returns>
+    ///     <see cref="IAsyncEnumerable{TResult}" />, wrapped with <see cref="ServiceResult{T}"/>
+    /// </returns>
+    /// <exception cref="OperationCanceledException" />
+    Task<ServiceResult<IAsyncEnumerable<TResult>>> GetListAsync<TResult>(
+        IUserProfile<TUserKey> userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>;
 
     /// <summary>
     ///     Gets the <see cref="IAsyncEnumerable{TDtoFull}" /> of <typeparamref name="TDtoFull"/> by executing query to database table
