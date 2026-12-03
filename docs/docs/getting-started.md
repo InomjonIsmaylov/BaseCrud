@@ -260,3 +260,14 @@ public class WeatherForecastController(IWeatherService service) : BaseController
     }
 }
 ```
+
+### Get by id as a different registered DTO
+
+`GetByIdAsync` returns the details DTO by default. To project a registered list (or other) DTO instead:
+
+```csharp
+ServiceResult<WeatherForecastDto?> result =
+    await service.GetByIdAsync<WeatherForecastDto>(id, UserProfile);
+```
+
+The same pattern applies to `GetAllAsync<TResult>` and `GetListAsync<TResult>`. The DTO must have an `IDtoMapping` registered; otherwise `MissingDtoMappingException` is thrown at call time.

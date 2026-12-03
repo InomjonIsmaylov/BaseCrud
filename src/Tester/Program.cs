@@ -3,6 +3,7 @@ using System.Text.Json;
 using BaseCrud;
 using BaseCrud.Abstractions;
 using BaseCrud.Abstractions.Entities;
+using BaseCrud.Abstractions.Mapping;
 using BaseCrud.Entities;
 using BaseCrud.PrimeNg;
 using BaseCrud.ServiceResults;
@@ -102,6 +103,11 @@ static async Task PlayGroundWithDiAsync(IServiceProvider hostProvider, IDataTabl
         await ControllerGetAllAsync(service, metaData, user);
 
         await ControllerGetByIdAsync(service, b, user, logger);
+
+        await ControllerGetByIdAsListDtoAsync(service, b, user, logger);
+        await ControllerGetListAsDetailsAsync(service, user, logger);
+        await ControllerGetAllAsDetailsAsync(service, metaData, user, logger);
+        await ControllerGetByIdUnmappedThrowsAsync(service, b, user, logger);
     }
     catch (Exception e)
     {
@@ -150,4 +156,63 @@ static async Task ControllerGetAllAsync(IService service, IDataTableMetaData met
             ));
 
     Console.WriteLine(allResult);
+}
+
+static async Task ControllerGetByIdAsListDtoAsync(
+    IService service, ModelDetailsDto modelDetailsDto, UserProfile user, ILogger<IService> logger1)
+{
+    ServiceResult<ModelDto?> result = await service.GetByIdAsync<ModelDto>(modelDetailsDto.Id, user);
+
+    if (result.TryGetResult(out ModelDto? dto))
+        logger1.LogInformation("GetByIdAsync<ModelDto> => {dto}", dto?.ToString());
+    else
+        Console.WriteLine(result.Errors);
+}
+
+static async Task ControllerGetListAsDetailsAsync(
+    IService service, UserProfile user, ILogger<IService> logger1)
+{
+    ServiceResult<IAsyncEnumerable<ModelDetailsDto>> result =
+        await service.GetListAsync<ModelDetailsDto>(user);
+
+    if (!result.TryGetResult(out IAsyncEnumerable<ModelDetailsDto>? stream) || stream is null)
+    {
+        Console.WriteLine(result.Errors);
+        return;
+    }
+
+    await foreach (ModelDetailsDto item in stream)
+        logger1.LogInformation("GetListAsync<ModelDetailsDto> item => {item}", item.ToString());
+}
+
+static async Task ControllerGetAllAsDetailsAsync(
+    IService service, IDataTableMetaData metaData, UserProfile user, ILogger<IService> logger1)
+{
+    ServiceResult<QueryResult<ModelDetailsDto>> result =
+        await service.GetAllAsync<ModelDetailsDto>(metaData, user);
+
+    if (!result.TryGetResult(out QueryResult<ModelDetailsDto>? page) || page is null)
+    {
+        Console.WriteLine(result.Errors);
+        return;
+    }
+
+    logger1.LogInformation(
+        "GetAllAsync<ModelDetailsDto> total={total} count={count}",
+        page.TotalItems,
+        page.Items.Count());
+}
+
+static async Task ControllerGetByIdUnmappedThrowsAsync(
+    IService service, ModelDetailsDto modelDetailsDto, UserProfile user, ILogger<IService> logger1)
+{
+    try
+    {
+        _ = await service.GetByIdAsync<UnmappedDto>(modelDetailsDto.Id, user);
+        Console.WriteLine("ERROR: expected MissingDtoMappingException was not thrown");
+    }
+    catch (MissingDtoMappingException ex)
+    {
+        logger1.LogInformation("Missing mapping verified: {message}", ex.Message);
+    }
 }

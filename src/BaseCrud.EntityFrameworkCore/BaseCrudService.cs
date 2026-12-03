@@ -39,6 +39,30 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         return result;
     }
 
+    public virtual async Task<ServiceResult<QueryResult<TResult>>> GetAllAsync<TResult>(
+        IDataTableMetaData dataTableMeta,
+        IUserProfile<TUserKey>? userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>
+    {
+        ServiceResult<(int totalCount, IEnumerable<TResult> data)> queryResult =
+            await HandleGetAllQueryAsync<TResult>(dataTableMeta, userProfile, cancellationToken, customAction);
+
+        if (!queryResult.IsSuccess)
+            return ServiceResult.FromFailed(queryResult).ToType<QueryResult<TResult>>();
+
+        (int totalCount, IEnumerable<TResult> data) = queryResult.Result;
+
+        var result = new QueryResult<TResult>
+        {
+            TotalItems = totalCount,
+            Items = data
+        };
+
+        return result;
+    }
+
     public virtual async Task<ServiceResult<IAsyncEnumerable<TEntity>>> GetEntityListAsync(
         IUserProfile<TUserKey>? userProfile,
         Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
@@ -77,6 +101,29 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
             );
 
         IQueryable<TDto> queryableOfSelected = HandleSelection(query);
+
+        return Ok(queryableOfSelected.AsAsyncEnumerable());
+    }
+
+    public virtual async Task<ServiceResult<IAsyncEnumerable<TResult>>> GetListAsync<TResult>(
+        IUserProfile<TUserKey> userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>
+    {
+        IQueryable<TEntity> query = QueryableOfUntrackedActive;
+
+        if (customAction != null)
+            query = await customAction(
+                new CrudActionContext<TEntity, TKey, TUserKey>(
+                    query,
+                    userProfile,
+                    DataTableMetaData: null,
+                    cancellationToken
+                )
+            );
+
+        IQueryable<TResult> queryableOfSelected = HandleSelection<TResult>(query);
 
         return Ok(queryableOfSelected.AsAsyncEnumerable());
     }
@@ -155,6 +202,40 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         var mapping = MappingRegistry.Get<TEntity, TDtoFull, TKey>();
 
         TDtoFull? result = await query
+            .Select(mapping.SelectExpression)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (result is null)
+            return NotFound(new NotFoundServiceError());
+
+        return result;
+    }
+
+    public virtual async Task<ServiceResult<TResult?>> GetByIdAsync<TResult>(
+        TKey id,
+        IUserProfile<TUserKey>? userProfile,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+        CancellationToken cancellationToken = default)
+        where TResult : class, IDataTransferObject<TEntity, TKey>
+    {
+        if (id is int intId and < 1)
+            return BadRequest(new IdValidationServiceError("Id " + intId + "must be greater than zero"));
+
+        IQueryable<TEntity> query = QueryableOfUntrackedActive.Where(x => x.Id.Equals(id));
+
+        if (customAction != null)
+            query = await customAction(
+                new CrudActionContext<TEntity, TKey, TUserKey>(
+                    query,
+                    userProfile,
+                    DataTableMetaData: null,
+                    cancellationToken
+                )
+            );
+
+        var mapping = MappingRegistry.Get<TEntity, TResult, TKey>();
+
+        TResult? result = await query
             .Select(mapping.SelectExpression)
             .FirstOrDefaultAsync(cancellationToken);
 

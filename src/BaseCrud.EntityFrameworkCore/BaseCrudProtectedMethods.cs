@@ -47,11 +47,12 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
     }
 
     /// <exception cref="OperationCanceledException" />
-    protected async Task<ServiceResult<(int totalCount, IEnumerable<TDto> data)>> HandleGetAllQueryAsync(
+    protected async Task<ServiceResult<(int totalCount, IEnumerable<TResult> data)>> HandleGetAllQueryAsync<TResult>(
         IDataTableMetaData dataTableMeta,
         IUserProfile<TUserKey>? userProfile,
         CancellationToken cancellationToken,
         Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null)
+        where TResult : class, IDataTransferObject<TEntity, TKey>
     {
         if (dataTableMeta.PaginationMetaData.Rows <= 0)
             return BadRequest(
@@ -83,10 +84,17 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
 
         int totalCount = await query.CountAsync(cancellationToken);
 
-        List<TDto> data = await RetrieveDataAsync(dataTableMeta, query, cancellationToken);
+        List<TResult> data = await RetrieveDataAsync<TResult>(dataTableMeta, query, cancellationToken);
 
         return (totalCount, data);
     }
+
+    protected Task<ServiceResult<(int totalCount, IEnumerable<TDto> data)>> HandleGetAllQueryAsync(
+        IDataTableMetaData dataTableMeta,
+        IUserProfile<TUserKey>? userProfile,
+        CancellationToken cancellationToken,
+        Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null)
+        => HandleGetAllQueryAsync<TDto>(dataTableMeta, userProfile, cancellationToken, customAction);
 
     protected IQueryable<TEntity> GetQuery(IDataTableMetaData dataTableMeta)
     {
@@ -100,22 +108,30 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
     }
 
     /// <exception cref="OperationCanceledException" />
-    protected Task<List<TDto>> RetrieveDataAsync(
+    protected Task<List<TResult>> RetrieveDataAsync<TResult>(
         IDataTableMetaData dataTableMeta,
         IQueryable<TEntity> query,
         CancellationToken cancellationToken
     )
+        where TResult : class, IDataTransferObject<TEntity, TKey>
     {
         PaginationMetaData paginationMeta = dataTableMeta.PaginationMetaData;
 
         query = query
             .Skip(paginationMeta.First)
             .Take(paginationMeta.Rows);
-            
-        IQueryable<TDto> queryableOfSelected = HandleSelection(query);
+
+        IQueryable<TResult> queryableOfSelected = HandleSelection<TResult>(query);
 
         return queryableOfSelected.ToListAsync(cancellationToken);
     }
+
+    protected Task<List<TDto>> RetrieveDataAsync(
+        IDataTableMetaData dataTableMeta,
+        IQueryable<TEntity> query,
+        CancellationToken cancellationToken
+    )
+        => RetrieveDataAsync<TDto>(dataTableMeta, query, cancellationToken);
 
     protected IQueryable<TEntity> HandleGlobalFilter(
         IDataTableMetaData dataTableMeta,
@@ -140,11 +156,15 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
                 );
     }
 
-    protected IQueryable<TDto> HandleSelection(IQueryable<TEntity> query)
+    protected IQueryable<TResult> HandleSelection<TResult>(IQueryable<TEntity> query)
+        where TResult : class, IDataTransferObject<TEntity, TKey>
     {
-        var mapping = MappingRegistry.Get<TEntity, TDto, TKey>();
+        var mapping = MappingRegistry.Get<TEntity, TResult, TKey>();
         return query.Select(mapping.SelectExpression);
     }
+
+    protected IQueryable<TDto> HandleSelection(IQueryable<TEntity> query)
+        => HandleSelection<TDto>(query);
 
     protected static ServiceResult CheckInsertValidity(TKey id)
         => id switch
