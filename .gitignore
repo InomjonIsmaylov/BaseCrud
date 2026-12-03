@@ -364,3 +364,4 @@ FodyWeavers.xsd
 /src/.idea
 graphify-out/*
 superpowers/*
+.worktrees/
