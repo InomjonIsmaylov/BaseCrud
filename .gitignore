@@ -365,3 +365,8 @@ FodyWeavers.xsd
 graphify-out/*
 superpowers/*
 .worktrees/
+
+# Local secrets (NuGet API keys, etc.)
+.env
+**/.env
+src/.env

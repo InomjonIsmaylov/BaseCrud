@@ -104,7 +104,12 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
 
         query = ExpressionBuilder.BuildSortingExpression(query, dataTableMeta.SortingExpressionMetaData);
 
-        return query;
+        // Skip/Take without OrderBy is nondeterministic. Prefer the caller sort when present;
+        // always finish with Id so equal/null keys page stably.
+        if (dataTableMeta.SortingExpressionMetaData.Any())
+            return ((IOrderedQueryable<TEntity>)query).ThenBy(entity => entity.Id);
+
+        return query.OrderBy(entity => entity.Id);
     }
 
     /// <exception cref="OperationCanceledException" />
