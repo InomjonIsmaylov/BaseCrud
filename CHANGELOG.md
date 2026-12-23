@@ -1,5 +1,8 @@
 # Changelog
 
+> Maintainers: a behavior change must also update `skills/basecrud/SKILL.md` (version line) and
+> `skills/basecrud/references/upgrading.md`.
+
 ## 10.2.0
 
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
