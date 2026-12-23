@@ -8,9 +8,6 @@ namespace BaseCrud.Abstractions;
 
 public static class BaseCrudServiceExtensions
 {
-    private static IServiceCollection _services = null!;
-    private static BaseCrudServiceOptions _options = null!;
-
     /// <summary>
     /// Adds the BaseCrud service to the service collection.
     /// </summary>
@@ -30,25 +27,24 @@ public static class BaseCrudServiceExtensions
     /// <returns>The same collection</returns>
     public static IServiceCollection AddBaseCrudService(this IServiceCollection services, BaseCrudServiceOptions options)
     {
-        _services = services;
-        _options = options;
-
-        IReadOnlyCollection<Type> crudServiceImplementationTypes = DiscoverAndRegisterCrudServices();
+        IReadOnlyCollection<Type> crudServiceImplementationTypes = DiscoverAndRegisterCrudServices(services, options);
         IDtoMappingRegistry registry =
-            DtoMappingDiscovery.Build(_options.Assemblies, crudServiceImplementationTypes);
-        _services.AddSingleton(registry);
+            DtoMappingDiscovery.Build(options.Assemblies, crudServiceImplementationTypes);
+        services.AddSingleton(registry);
 
-        BaseCrudEntry.AddBaseCrudCore(options.Assemblies, _options);
+        BaseCrudEntry.AddBaseCrudCore(options.Assemblies, options);
 
         return services;
     }
 
-    private static IReadOnlyCollection<Type> DiscoverAndRegisterCrudServices()
+    private static IReadOnlyCollection<Type> DiscoverAndRegisterCrudServices(
+        IServiceCollection services,
+        BaseCrudServiceOptions options)
     {
         Type interfaceType = typeof(ICrudService<,,,,>);
         var implementationTypes = new List<Type>();
 
-        foreach (Assembly assembly in _options.Assemblies)
+        foreach (Assembly assembly in options.Assemblies)
         {
             IEnumerable<(Type, Type)> types = assembly
                 .GetImplementingTypeWithGenericArguments(interfaceType)
@@ -66,7 +62,7 @@ public static class BaseCrudServiceExtensions
 
             foreach ((Type implementationType, Type iServiceType) in types)
             {
-                _services.AddScoped(iServiceType, implementationType);
+                services.AddScoped(iServiceType, implementationType);
                 implementationTypes.Add(implementationType);
             }
         }

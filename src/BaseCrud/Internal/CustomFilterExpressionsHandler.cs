@@ -48,11 +48,30 @@ internal static class CustomFilterExpressionsHandler
         (Type, Type)[] filterExpressionTypeArray =
             filterExpressionTypes as (Type, Type)[] ?? filterExpressionTypes.ToArray();
 
+        var scanned = new Dictionary<Type, FilterExpressions>();
+
         foreach ((Type expressionType, Type entityType) in filterExpressionTypeArray)
         {
-            GetFilterExpressions(expressionType, entityType);
+            if (scanned.ContainsKey(entityType) || StoredExpressions.ContainsKey(entityType))
+                throw new InvalidOperationException(
+                    $"Custom filter expressions for {entityType} are already registered; {expressionType} is a second " +
+                    $"IFilterExpression<{entityType.Name}>. Define one per entity.");
+
+            scanned[entityType] = GetFilterExpressions(expressionType, entityType);
+        }
+
+        foreach ((Type entityType, FilterExpressions expressions) in scanned)
+        {
+            StoredExpressions[entityType] = expressions.Predicates;
+            StoredRuleExpressions[entityType] = expressions.Rules;
+            StoredTypedRuleExpressions[entityType] = expressions.TypedRules;
         }
     }
+
+    private sealed record FilterExpressions(
+        Dictionary<PropertyInfo, HashSet<PredicateExpressionWith2Params>> Predicates,
+        Dictionary<string, RulePredicateExpression> Rules,
+        Dictionary<string, RulePredicateExpressionWithFilterParam> TypedRules);
 
     public static PredicateExpressionWith2Params? GetExpression(Type entityType, PropertyInfo prop, ExpressionConstraintsEnum condition)
     {
@@ -78,7 +97,7 @@ internal static class CustomFilterExpressionsHandler
             : dict.GetValueOrDefault(rule);
     }
 
-    private static void GetFilterExpressions(Type expressionType, Type entityType)
+    private static FilterExpressions GetFilterExpressions(Type expressionType, Type entityType)
     {
         dynamic? filterExpression = Activator.CreateInstance(expressionType);
 
@@ -97,13 +116,7 @@ internal static class CustomFilterExpressionsHandler
         Dictionary<PropertyInfo, HashSet<PredicateExpressionWith2Params>> predicateDictionary = filterExpressions.PredicateDictionary;
         Dictionary<string, RulePredicateExpression> ruleExpressions = filterExpressions.RuleExpressions;
         Dictionary<string, RulePredicateExpressionWithFilterParam> ruleTypedExpressions = filterExpressions.RuleTypedExpressions;
-        
-        if (StoredExpressions.ContainsKey(entityType))
-            throw new InvalidOperationException(
-                $"Custom filter expressions for {entityType} are already registered; define one IFilterExpression<{entityType.Name}> per entity.");
 
-        StoredExpressions[entityType] = predicateDictionary;
-        StoredRuleExpressions[entityType] = ruleExpressions;
-        StoredTypedRuleExpressions[entityType] = ruleTypedExpressions;
+        return new FilterExpressions(predicateDictionary, ruleExpressions, ruleTypedExpressions);
     }
 }

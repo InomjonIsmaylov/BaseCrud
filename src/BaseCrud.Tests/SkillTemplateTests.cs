@@ -81,6 +81,22 @@ public class SkillTemplateTests
                                        && d.ImplementationType?.Name == "ProductService");
     }
 
+    [Fact]
+    public void Parallel_registrations_on_separate_service_collections_stay_separate()
+    {
+        Assembly assembly = Compile("int");
+        ServiceCollection[] collections = Enumerable.Range(0, 16).Select(_ => new ServiceCollection()).ToArray();
+
+        Parallel.ForEach(collections, services =>
+            services.AddBaseCrudService(new BaseCrudServiceOptions { Assemblies = [assembly] }));
+
+        Assert.All(collections, services =>
+        {
+            Assert.Single(services, d => d.ServiceType.Name == "IProductService");
+            Assert.Single(services, d => d.ServiceType.Name == "IDtoMappingRegistry");
+        });
+    }
+
     private static Assembly Compile(string key)
     {
         string templates = Path.Combine(FindRepoRoot(), "skills", "basecrud", "templates");
