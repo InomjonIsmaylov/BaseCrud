@@ -24,6 +24,9 @@
   Calling `ExpressionBuilder` / `GetQuery` directly with an unknown match mode throws
   `InvalidFilterValueException`. `PrimeNgExtensions.ConvertToConstraintsEnum` keeps its fallback;
   use the new `PrimeNgExtensions.TryConvertToConstraintsEnum` to detect unknown modes.
+  `PrimeTableMetaData.FilterExpressionMetaData` now skips filters with an unknown match mode (so MVC
+  model validation cannot fail on it); code that reads it directly should check
+  `UnknownMatchModeFilters` first.
 - **Behavior change:** an unknown rule name (`matchMode: "rule"`) now returns `400 Bad Request` with
   error key `validation.datatable.invalid-rule` instead of throwing `InvalidOperationException`
   (HTTP 500). Calling `ExpressionBuilder` directly still throws.

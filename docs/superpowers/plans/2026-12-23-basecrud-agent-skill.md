@@ -522,6 +522,9 @@ git commit -m "Return 400 with invalid-rule for unknown GetAll rules."
   Calling `ExpressionBuilder` / `GetQuery` directly with an unknown match mode throws
   `InvalidFilterValueException`. `PrimeNgExtensions.ConvertToConstraintsEnum` keeps its fallback;
   use the new `PrimeNgExtensions.TryConvertToConstraintsEnum` to detect unknown modes.
+  `PrimeTableMetaData.FilterExpressionMetaData` now skips filters with an unknown match mode (so MVC
+  model validation cannot fail on it); code that reads it directly should check
+  `UnknownMatchModeFilters` first.
 - **Behavior change:** an unknown rule name (`matchMode: "rule"`) now returns `400 Bad Request` with
   error key `validation.datatable.invalid-rule` instead of throwing `InvalidOperationException`
   (HTTP 500). Calling `ExpressionBuilder` directly still throws.
@@ -1192,6 +1195,7 @@ Copy-ready code is in `templates/` (replace `{{Namespace}}`, `{{Entity}}`, `{{En
        });
        ```
        Note: converters are optional — BaseCrud converts raw `JsonElement`/Newtonsoft values itself — but recommended. `AddNewtonsoftJson` needs package `Microsoft.AspNetCore.Mvc.NewtonsoftJson`; with it, MVC uses Newtonsoft for all bodies, which BaseCrud supports.
+    6. Authorization: the endpoint templates carry `[Authorize]` / `.RequireAuthorization()`. The app must configure authentication (`AddAuthentication(...)` with the project's scheme), `AddAuthorization()`, and `app.UseAuthentication(); app.UseAuthorization();` — otherwise every endpoint returns 401/500. If the project has no auth yet, ask the user; do not silently remove the attribute. `CurrentUser.From` reads `ClaimTypes.NameIdentifier`; adjust it to the project's claim.
     6. Copy `templates/ServiceResultHttpExtensions.cs.txt` once per project.
   - **Pitfalls:** registering services manually (duplicate registrations); forgetting an assembly (`MissingDtoMappingException` at startup or service not resolvable); `IUserProfile` key type mismatch with `TUserKey` (compile error); calling `AddBaseCrudService` twice.
   - **Verify:** app starts; resolving `I{Entity}Service` from a scope works.
