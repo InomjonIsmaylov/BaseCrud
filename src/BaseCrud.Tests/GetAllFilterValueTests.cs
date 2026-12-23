@@ -49,6 +49,18 @@ public sealed class GetAllFilterValueTests : IDisposable
                 """ "languageId": { "value": 2, "matchMode": "equals" }, "key": { "value": "b", "matchMode": "contains" } """));
     }
 
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Multiple_rules_are_combined(string deserializer)
+    {
+        Assert.Equal(["abc"],
+            await KeysAsync(deserializer,
+                """ "ranked": { "value": null, "matchMode": "rule" }, "languageTwo": { "value": null, "matchMode": "rule" } """));
+        Assert.Equal(["abc"],
+            await KeysAsync(deserializer,
+                """ "minRank": { "value": 2, "matchMode": "rule" }, "maxRank": { "value": 2, "matchMode": "rule" } """));
+    }
+
     [Fact]
     public void And_combines_predicates_with_different_parameters()
     {

@@ -501,8 +501,8 @@ git commit -m "Return 400 with invalid-rule for unknown GetAll rules."
 ## 10.2.0
 
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
-  EF Core translation error (HTTP 500). `ExpressionBuilderHelper.And` now rebinds both predicates
-  to one parameter.
+  EF Core translation error (HTTP 500). Each filter and rule is now applied as its own `Where`;
+  the public `ExpressionBuilderHelper.And` helper was fixed too.
 - A filter whose value is `null` (how PrimeNG reports a cleared column filter) is now ignored
   instead of failing with `ArgumentNullException` (HTTP 500). With System.Text.Json, a JSON `null`
   rule value is now recognized as a value-less rule.

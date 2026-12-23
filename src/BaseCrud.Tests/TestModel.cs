@@ -67,7 +67,9 @@ public sealed class TranslationFilters : IFilterExpression<Translation>
     public Func<FilterExpressions<Translation>, FilterExpressions<Translation>> FilterExpressions
         => filters => filters
             .AddRule("ranked", t => t.Rank != null)
-            .AddRule<int>("minRank", (t, min) => t.Rank >= min);
+            .AddRule("languageTwo", t => t.LanguageId == 2)
+            .AddRule<int>("minRank", (t, min) => t.Rank >= min)
+            .AddRule<int>("maxRank", (t, max) => t.Rank <= max);
 }
 
 /// <summary>
