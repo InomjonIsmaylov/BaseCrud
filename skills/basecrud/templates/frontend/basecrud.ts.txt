@@ -1,0 +1,106 @@
+import { FilterMetadata as PrimeFilterMetadata, SortMeta } from 'primeng/api';
+import { TableLazyLoadEvent } from 'primeng/table';
+
+export type BaseCrudMatchMode =
+  | 'equals' | 'notEquals'
+  | 'contains' | 'startsWith' | 'endsWith'
+  | 'lessThan' | 'lessThanOrEqual' | 'greaterThan' | 'greaterThanOrEqual'
+  | 'in' | 'notIn'
+  | 'dateIs' | 'dateIsNot' | 'dateBefore' | 'dateAfter'
+  | 'is' | 'isNot' | 'before' | 'after'
+  | 'rule';
+
+export interface FilterMetadata {
+  value: unknown;
+  matchMode: BaseCrudMatchMode;
+}
+
+export interface PrimeTableMetaData {
+  first: number;
+  rows: number;
+  sortField: string | null;
+  sortOrder: 1 | -1;
+  filters: Record<string, FilterMetadata>;
+  globalFilter: string | null;
+}
+
+export interface QueryResult<T> {
+  items: T[];
+  totalItems: number;
+}
+
+export interface ServiceError {
+  errorMessage: string;
+  errorKey: string;
+  description?: string | null;
+}
+
+const DEFAULT_ROWS = 10;
+
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+}
+
+const DAY_MODES = new Set<string>(['dateIs', 'dateIsNot', 'dateBefore', 'dateAfter']);
+
+/** BaseCrud compares date modes by calendar day; send the local day so UTC conversion cannot shift it. */
+function toLocalDay(value: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
+/**
+ * Converts a PrimeNG lazy-load event into the body BaseCrud's GetAll endpoint accepts.
+ * BaseCrud takes one constraint per field and one sort field, so menu-mode constraint lists
+ * keep their first non-empty constraint and multi-sort keeps its first column.
+ */
+export function toBaseCrudMeta(
+  event: TableLazyLoadEvent,
+  extraFilters: Record<string, FilterMetadata> = {},
+): PrimeTableMetaData {
+  const filters: Record<string, FilterMetadata> = {};
+
+  for (const [field, raw] of Object.entries(event.filters ?? {})) {
+    if (field === 'global') continue;
+
+    const constraints = (Array.isArray(raw) ? raw : [raw]) as PrimeFilterMetadata[];
+    const active = constraints.find((c) => c && !isEmpty(c.value));
+
+    if (active) {
+      const matchMode = (active.matchMode ?? 'equals') as BaseCrudMatchMode;
+      const value = DAY_MODES.has(matchMode) && active.value instanceof Date ? toLocalDay(active.value) : active.value;
+      filters[field] = { value, matchMode };
+    }
+  }
+
+  Object.assign(filters, extraFilters);
+
+  const sort: SortMeta | undefined = event.multiSortMeta?.[0];
+  const sortField = sort?.field ?? (typeof event.sortField === 'string' ? event.sortField : null);
+  const sortOrder: 1 | -1 = (sort?.order ?? event.sortOrder ?? 1) === -1 ? -1 : 1;
+  const global = typeof event.globalFilter === 'string' ? event.globalFilter : null;
+
+  return {
+    first: event.first ?? 0,
+    rows: event.rows ?? DEFAULT_ROWS,
+    sortField,
+    sortOrder,
+    filters,
+    globalFilter: global || null,
+  };
+}
+
+/** A named server-side filter registered with AddRule; omit the value for value-less rules. */
+export function rule(value: unknown = null): FilterMetadata {
+  return { value, matchMode: 'rule' };
+}
+
+/** Extracts BaseCrud errors from an Angular HttpErrorResponse (or anything with an `error` body). */
+export function baseCrudErrors(error: unknown): ServiceError[] {
+  const body = (error as { error?: unknown } | null)?.error;
+
+  if (Array.isArray(body)) return body as ServiceError[];
+  if (body && typeof body === 'object' && 'errorKey' in body) return [body as ServiceError];
+
+  return [];
+}

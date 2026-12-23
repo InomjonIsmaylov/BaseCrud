@@ -1,0 +1,64 @@
+import { Component, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { TableLazyLoadEvent, TableModule } from 'primeng/table';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { CheckboxModule } from 'primeng/checkbox';
+import { InputTextModule } from 'primeng/inputtext';
+import { FilterMetadata, QueryResult, ServiceError, baseCrudErrors, rule, toBaseCrudMeta } from './basecrud';
+
+export interface ProductDto {
+  id: string;
+  name: string;
+  price: number;
+  status: number;
+}
+
+@Component({
+  selector: 'app-products-table',
+  standalone: true,
+  imports: [TableModule, MultiSelectModule, CheckboxModule, InputTextModule, FormsModule],
+  templateUrl: './lazy-table.component.html',
+})
+export class ProductsTableComponent {
+  private readonly http = inject(HttpClient);
+  private lastEvent: TableLazyLoadEvent = { first: 0, rows: 10 };
+
+  readonly items = signal<ProductDto[]>([]);
+  readonly total = signal(0);
+  readonly loading = signal(false);
+  readonly errors = signal<ServiceError[]>([]);
+
+  onlyInStock = false;
+
+  readonly statusOptions = [
+    { label: 'Draft', value: 0 },
+    { label: 'Active', value: 1 },
+    { label: 'Archived', value: 2 },
+  ];
+
+  load(event: TableLazyLoadEvent): void {
+    this.lastEvent = event;
+    this.loading.set(true);
+
+    // "inStock" must be registered on the backend with AddRule("inStock", ...).
+    const extra: Record<string, FilterMetadata> = this.onlyInStock ? { inStock: rule() } : {};
+
+    this.http.post<QueryResult<ProductDto>>('/api/Products/query', toBaseCrudMeta(event, extra)).subscribe({
+      next: (result) => {
+        this.items.set(result.items);
+        this.total.set(result.totalItems);
+        this.errors.set([]);
+        this.loading.set(false);
+      },
+      error: (error) => {
+        this.errors.set(baseCrudErrors(error));
+        this.loading.set(false);
+      },
+    });
+  }
+
+  toggleInStock(): void {
+    this.load({ ...this.lastEvent, first: 0 });
+  }
+}
