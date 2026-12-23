@@ -36,7 +36,7 @@ Consumers staying on **net8.0** are unaffected: NuGet resolves by target framewo
 ## 10.1.0
 
 - **Changes:** case-insensitive sort/filter fields; unknown sort/filter field → `400` `validation.datatable.*` instead of HTTP 500; filter values coerced to property types; `in` / `notIn` fixed in `ExpressionBuilder`.
-- **Consumer edits:** stop client-side field-name capitalization workarounds; handle `400` with `validation.datatable.invalid-sort-field` / `invalid-filter-field` / `invalid-filter-value` in UI and tests.
+- **Consumer edits:** stop client-side field-name capitalization workarounds; handle `400` with `validation.datatable.invalid-sort-field` / `validation.datatable.invalid-filter-field` / `validation.datatable.invalid-filter-value` in UI and tests.
 
 ## 10.2.0
 

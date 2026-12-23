@@ -85,7 +85,7 @@ Protected helpers on `BaseCrudService` (`Ok`, `BadRequest`, `NotFound`, `Interna
 
 ## Error keys
 
-Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below match `BaseCrudService` / `BaseCrudProtectedMethods` return paths verified in source.
+Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below match `BaseCrudService` protected helpers and public methods verified in source (see `BaseCrudProtectedMethods.cs` partial).
 
 | Key | Status | Cause | Fix |
 |---|---|---|---|

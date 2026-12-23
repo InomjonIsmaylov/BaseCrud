@@ -76,5 +76,5 @@ ServiceResult<QueryResult<ProductDto>> result = await service.GetAllAsync(meta, 
 ## Verify
 
 1. `POST …/query` (or `GetAllAsync` in a test) with `{ "first": 0, "rows": 10 }` → `200`, `items` and `totalItems`.
-2. Unknown `sortField` / filter key → `400` and `validation.datatable.invalid-sort-field` or `invalid-filter-field`.
+2. Unknown `sortField` / filter key → `400` and `validation.datatable.invalid-sort-field` or `validation.datatable.invalid-filter-field`.
 3. `GET` by id with `GetEntityByIdAsync` and missing row → `204`; same id through `GetByIdAsync` → `404`.
