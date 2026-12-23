@@ -503,6 +503,10 @@ git commit -m "Return 400 with invalid-rule for unknown GetAll rules."
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
   EF Core translation error (HTTP 500). Each filter and rule is now applied as its own `Where`;
   the public `ExpressionBuilderHelper.And` helper was fixed too.
+- Fixed: starting a second host in the same process (e.g. several `WebApplicationFactory` instances
+  in integration tests) threw `ArgumentException` while registering custom filters. An assembly
+  that was already scanned is now skipped. Two `IFilterExpression<T>` classes for the same entity
+  now throw `InvalidOperationException` with a clear message (previously `ArgumentException`).
 - A filter whose value is `null` (how PrimeNG reports a cleared column filter) is now ignored
   instead of failing with `ArgumentNullException` (HTTP 500). With System.Text.Json, a JSON `null`
   rule value is now recognized as a value-less rule.
@@ -1361,7 +1365,7 @@ Expected: every member listed below appears. If a name differs, use the real nam
   - **10.0.1**: `GetByIdAsync<TResult>`, `GetAllAsync<TResult>`, `GetListAsync<TResult>` added — no edits needed.
   - **10.0.2**: paging always ordered by `Id` as tie-breaker — results may reorder; no edits needed.
   - **10.1.0**: case-insensitive sort/filter fields; unknown field → 400 instead of 500; filter values converted to property type; `in`/`notIn` via `ExpressionBuilder`. Edit: remove client-side workarounds that capitalized field names; handle 400 `validation.datatable.*` in clients.
-  - **10.2.0**: null-value filters skipped; `notIn` works; `dateIs`/`dateIsNot`/`dateBefore`/`dateAfter` work and compare whole calendar days (`dateIsNot` includes `null` dates; legacy `is`/`isNot`/`before`/`after` stay exact); new `ExpressionConstraintsEnum` members `DateIs`/`DateIsNot`/`DateBefore`/`DateAfter`; unknown match mode → 400 `invalid-match-mode` (direct `ExpressionBuilder`/`GetQuery` callers get `InvalidFilterValueException`); unknown rule → 400 `invalid-rule`. Edits: remove frontend code that stripped cleared filters only to avoid 500s (harmless to keep); clients that relied on unknown modes acting as `equals` must send `equals`; clients should send date-mode values as local `yyyy-MM-dd`; custom property filters registered for `Equals` that should also handle the `date*` modes must be registered for the new constraints.
+  - **10.2.0**: null-value filters skipped; `notIn` works; `dateIs`/`dateIsNot`/`dateBefore`/`dateAfter` work and compare whole calendar days (`dateIsNot` includes `null` dates; legacy `is`/`isNot`/`before`/`after` stay exact); new `ExpressionConstraintsEnum` members `DateIs`/`DateIsNot`/`DateBefore`/`DateAfter`; unknown match mode → 400 `invalid-match-mode` (direct `ExpressionBuilder`/`GetQuery` callers get `InvalidFilterValueException`); unknown rule → 400 `invalid-rule`; multiple filters/rules no longer fail with 500; a second host in one process (integration tests) no longer throws during filter registration — remove test workarounds such as one-time registration guards. Edits: remove frontend code that stripped cleared filters only to avoid 500s (harmless to keep); clients that relied on unknown modes acting as `equals` must send `equals`; clients should send date-mode values as local `yyyy-MM-dd`; custom property filters registered for `Equals` that should also handle the `date*` modes must be registered for the new constraints.
   - Footer: "Source of truth: `CHANGELOG.md` in the BaseCrud repo."
 
 - [ ] **Step 6: Commit**

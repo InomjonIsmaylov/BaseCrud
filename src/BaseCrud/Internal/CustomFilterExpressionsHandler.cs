@@ -1,4 +1,5 @@
 ﻿using BaseCrud.Expressions.Filter;
+using System.Collections.Concurrent;
 using System.Data;
 using System.Reflection;
 using BaseCrud.Expressions;
@@ -8,16 +9,37 @@ namespace BaseCrud.Internal;
 
 internal static class CustomFilterExpressionsHandler
 {
-    private static readonly Dictionary<Type, Dictionary<PropertyInfo, HashSet<PredicateExpressionWith2Params>>> StoredExpressions = new();
+    private static readonly ConcurrentDictionary<Type, Dictionary<PropertyInfo, HashSet<PredicateExpressionWith2Params>>> StoredExpressions = new();
 
-    private static readonly Dictionary<Type, Dictionary<string, RulePredicateExpression>> StoredRuleExpressions = new();
+    private static readonly ConcurrentDictionary<Type, Dictionary<string, RulePredicateExpression>> StoredRuleExpressions = new();
 
-    private static readonly Dictionary<Type, Dictionary<string, RulePredicateExpressionWithFilterParam>> StoredTypedRuleExpressions = new();
+    private static readonly ConcurrentDictionary<Type, Dictionary<string, RulePredicateExpressionWithFilterParam>> StoredTypedRuleExpressions = new();
+
+    private static readonly HashSet<Assembly> ScannedAssemblies = [];
+
+    private static readonly Lock ScanLock = new();
 
     /// <summary>
-    /// Scans the given assembly to register Custom filter expressions (<see cref="IFilterExpression{TEntity}"/>)
+    /// Scans the given assembly to register Custom filter expressions (<see cref="IFilterExpression{TEntity}"/>).
     /// </summary>
+    /// <remarks>
+    /// Registrations are process-wide, so several hosts in one process (e.g. integration tests) share them;
+    /// an assembly that was already scanned is skipped.
+    /// </remarks>
     public static void Scan(Assembly assembly)
+    {
+        lock (ScanLock)
+        {
+            if (ScannedAssemblies.Contains(assembly))
+                return;
+
+            ScanCore(assembly);
+
+            ScannedAssemblies.Add(assembly);
+        }
+    }
+
+    private static void ScanCore(Assembly assembly)
     {
         IEnumerable<(Type, Type)> filterExpressionTypes = assembly
             .GetImplementingTypeWithGenericArguments(typeof(IFilterExpression<>))
@@ -76,8 +98,12 @@ internal static class CustomFilterExpressionsHandler
         Dictionary<string, RulePredicateExpression> ruleExpressions = filterExpressions.RuleExpressions;
         Dictionary<string, RulePredicateExpressionWithFilterParam> ruleTypedExpressions = filterExpressions.RuleTypedExpressions;
         
-        StoredExpressions.Add(entityType, predicateDictionary);
-        StoredRuleExpressions.Add(entityType, ruleExpressions);
-        StoredTypedRuleExpressions.Add(entityType, ruleTypedExpressions);
+        if (StoredExpressions.ContainsKey(entityType))
+            throw new InvalidOperationException(
+                $"Custom filter expressions for {entityType} are already registered; define one IFilterExpression<{entityType.Name}> per entity.");
+
+        StoredExpressions[entityType] = predicateDictionary;
+        StoredRuleExpressions[entityType] = ruleExpressions;
+        StoredTypedRuleExpressions[entityType] = ruleTypedExpressions;
     }
 }

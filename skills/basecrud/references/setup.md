@@ -86,9 +86,10 @@ Wire `CurrentUser.From(User)` (controllers) or `CurrentUser.From(ClaimsPrincipal
 - Registering `I{Entity}Service` / `{Entity}Service` manually → duplicate registrations and confusing lifetimes.
 - Omitting an assembly from `Assemblies` → `MissingDtoMappingException` at startup or service type not found in DI.
 - `IUserProfile<TUserKey>` key type does not match service `TUserKey` → compile error on `GetAllAsync` / other calls.
-- Calling `AddBaseCrudService` twice with the **same assembly** that defines `IFilterExpression<T>` types →
-  `CustomFilterExpressionsHandler` registers filters with `Dictionary.Add` and **throws** on the second scan (duplicate entity key).
-  You also get duplicate scoped CRUD registrations and a second `IDtoMappingRegistry` singleton attempt — call it once.
+- Calling `AddBaseCrudService` twice on the same `IServiceCollection` → duplicate CRUD service registrations; call it once per app.
+  Several hosts in one process (e.g. multiple `WebApplicationFactory` instances in integration tests) are fine since 10.2.0:
+  custom filters are registered process-wide and an already-scanned assembly is skipped.
+- Two `IFilterExpression<T>` classes for the same entity → `InvalidOperationException` at startup; keep one per entity.
 
 ## Verify
 
