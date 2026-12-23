@@ -42,5 +42,6 @@ Copy it into the frontend repository too if your Angular app lives separately; a
 
 ## Keep it current
 
-The skill states the BaseCrud version it was written for (see the version line in `SKILL.md`). When you upgrade
-the packages, copy the skill from the matching release tag so `references/upgrading.md` and the router stay accurate.
+The skill states the BaseCrud version it was written for ("Written for **BaseCrud 10.2.x**" in `SKILL.md`). When you
+upgrade the packages, copy the skill again from the repository at the matching version so `references/upgrading.md`
+and the router stay accurate.
