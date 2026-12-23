@@ -29,22 +29,27 @@ Runs after filters/global search (on `GetAllAsync`) and before count/paging. On 
 
 **Writes have no `customAction`.**
 
-- **Insert:** there is no row to load — set or verify ownership on the incoming DTO/entity (e.g. assign `CreatedBy` from `userProfile.UserName` in an `InsertAsync` override) before calling `base.InsertAsync`.
+- **Insert:** there is no row to load — stamp the owner on the incoming DTO in an `InsertAsync` override before calling `base.InsertAsync`. BaseCrud never sets `CreatedBy` itself, so the DTO must declare `CreatedBy` and its `InsertMappingToEntity` must copy it (the stock templates do not); otherwise new rows have a `null` owner and their creator cannot read them back.
 - **Update:** scope with a read using the same `customAction`, then fail if the row is missing:
 
 ```csharp
+// A missing user name must match nothing; `CreatedBy == null` would match every unowned row.
 static ValueTask<IQueryable<Order>> OwnerScope(
     CrudActionContext<Order, Guid, int> ctx) =>
     ValueTask.FromResult(
-        ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName));
+        ctx.UserProfile?.UserName is { Length: > 0 } owner
+            ? ctx.Queryable.Where(o => o.CreatedBy == owner)
+            : ctx.Queryable.Where(o => false));
 
 public override async Task<ServiceResult<OrderDetailsDto>> InsertAsync(
     OrderDetailsDto entity,
     IUserProfile<int>? userProfile,
     CancellationToken cancellationToken = default)
 {
-    if (userProfile is null || entity.SellerId != userProfile.Id)
-        return BadRequest(new ValidationServiceError("Cannot insert for another seller", "order.seller-mismatch"));
+    if (string.IsNullOrEmpty(userProfile?.UserName))
+        return BadRequest(new ValidationServiceError("An authenticated user is required", "order.owner-required"));
+
+    entity.CreatedBy = userProfile.UserName; // OrderDetailsDto declares CreatedBy; InsertMappingToEntity copies it
 
     return await base.InsertAsync(entity, userProfile, cancellationToken);
 }
@@ -182,7 +187,7 @@ public sealed class ProductGlobalFilter : IGlobalFilterExpression<Product, Guid>
 }
 ```
 
-Without a registered implementation, `globalFilter` is ignored.
+Without an implementation, `globalFilter` is ignored. The class must be non-abstract with a public parameterless constructor (BaseCrud creates one shared instance per service type); without that constructor every request that sends `globalFilter` fails with `500`. A second implementation for the same entity is ignored.
 
 ---
 
