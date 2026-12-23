@@ -61,6 +61,35 @@ public sealed class GetAllFilterValueTests : IDisposable
                 """ "minRank": { "value": 2, "matchMode": "rule" }, "maxRank": { "value": 2, "matchMode": "rule" } """));
     }
 
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Rule_with_object_value_is_applied(string deserializer)
+    {
+        Assert.Equal(["abc", "beta"],
+            await KeysAsync(deserializer, """ "rankBetween": { "value": { "from": 1, "To": 2 }, "matchMode": "rule" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Rule_with_malformed_object_value_returns_bad_request(string deserializer)
+    {
+        var result = await _db.Service.GetAllAsync(
+            Parse(deserializer, """ "rankBetween": { "value": { "from": "x" }, "matchMode": "rule" } """), null);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task PrimeNg_short_comparison_match_modes(string deserializer)
+    {
+        Assert.Equal(["gamma"], await KeysAsync(deserializer, """ "rank": { "value": 2, "matchMode": "gt" } """));
+        Assert.Equal(["abc", "gamma"], await KeysAsync(deserializer, """ "rank": { "value": 2, "matchMode": "gte" } """));
+        Assert.Equal(["beta"], await KeysAsync(deserializer, """ "rank": { "value": 2, "matchMode": "lt" } """));
+        Assert.Equal(["abc", "beta"], await KeysAsync(deserializer, """ "rank": { "value": 2, "matchMode": "lte" } """));
+    }
+
     [Fact]
     public void And_combines_predicates_with_different_parameters()
     {

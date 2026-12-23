@@ -122,6 +122,9 @@ internal static class FilterValueConverter
                     : null;
         }
 
+        if (IsComplex(type))
+            return DeserializeObject(value, type);
+
         if (value is DateTime dateTime)
         {
             if (type == typeof(DateTimeOffset))
@@ -147,6 +150,37 @@ internal static class FilterValueConverter
         }
 
         return Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
+    }
+
+    private static readonly JsonSerializerOptions ObjectOptions = new(JsonSerializerDefaults.Web);
+
+    private static bool IsComplex(Type type)
+        => !type.IsPrimitive && !type.IsEnum && type != typeof(decimal) && !typeof(IConvertible).IsAssignableFrom(type);
+
+    /// <summary>
+    /// Rule values that are JSON objects: <see cref="JsonElement"/> from System.Text.Json, or a Newtonsoft
+    /// <c>JObject</c> (matched by name so the core does not depend on Newtonsoft), whose ToString() is its JSON.
+    /// </summary>
+    private static object? DeserializeObject(object value, Type type)
+    {
+        string? json = value switch
+        {
+            JsonElement { ValueKind: JsonValueKind.Object } element => element.GetRawText(),
+            _ when value.GetType().FullName == "Newtonsoft.Json.Linq.JObject" => value.ToString(),
+            _ => null
+        };
+
+        if (json is null)
+            return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize(json, type, ObjectOptions);
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static bool IsIntegral(Type type)

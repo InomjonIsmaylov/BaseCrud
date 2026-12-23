@@ -31,6 +31,8 @@ public class FilterMetadataConverter : JsonConverter<FilterMetadata>
             { ValueKind: JsonValueKind.String } => jsonElement.GetString(),
             // Element types are only known once the filtered property is resolved; BaseCrud converts them then.
             { ValueKind: JsonValueKind.Array } => jsonElement,
+            // Object values (rule values such as { "from": 1, "to": 2 }) are deserialized to the rule's value type later.
+            { ValueKind: JsonValueKind.Object } => jsonElement,
             _ => throw new ArgumentOutOfRangeException(nameof(typeToConvert))
         };
 

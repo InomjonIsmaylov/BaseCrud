@@ -5,6 +5,15 @@
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
   EF Core translation error (HTTP 500). Each filter and rule is now applied as its own `Where`;
   the public `ExpressionBuilderHelper.And` helper was fixed too.
+- PrimeNG's short comparison match modes `lt`, `lte`, `gt`, `gte` (sent by PrimeNG's built-in
+  numeric column filters) are now accepted as aliases of `lessThan`, `lessThanOrEqual`,
+  `greaterThan`, `greaterThanOrEqual`.
+- Rules can now take an object value, e.g. `AddRule<PriceRange>("priceBetween", ...)` with
+  `{ "value": { "from": 10, "to": 50 }, "matchMode": "rule" }` (property names case-insensitive;
+  works with System.Text.Json, `PrimeTableMetaConverter` and Newtonsoft). Previously such values
+  failed with `400 invalid-filter-value` (or `500` with `PrimeTableMetaConverter`). Custom rule and
+  property predicates are now inlined into the query instead of invoked, so EF Core can translate
+  member access on the value.
 - Fixed: global search (`globalFilter` with an `IGlobalFilterExpression<TEntity>`) was never applied
   because of a broken type lookup. It now uses the `IGlobalFilterExpression<TEntity, TKey>` for the
   service's entity, found in the entity's assembly (one non-abstract class with a parameterless

@@ -69,7 +69,15 @@ public sealed class TranslationFilters : IFilterExpression<Translation>
             .AddRule("ranked", t => t.Rank != null)
             .AddRule("languageTwo", t => t.LanguageId == 2)
             .AddRule<int>("minRank", (t, min) => t.Rank >= min)
-            .AddRule<int>("maxRank", (t, max) => t.Rank <= max);
+            .AddRule<int>("maxRank", (t, max) => t.Rank <= max)
+            .AddRule<RankRange>("rankBetween", (t, range) => t.Rank >= range.From && t.Rank <= range.To);
+}
+
+public sealed class RankRange
+{
+    public int From { get; set; }
+
+    public int To { get; set; }
 }
 
 /// <summary>Global filter for another entity; declared first so a lookup that ignores the entity type picks it.</summary>

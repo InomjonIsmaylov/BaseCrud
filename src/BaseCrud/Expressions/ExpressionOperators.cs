@@ -81,20 +81,32 @@ public class ExpressionBuilder<TEntity>
 
         ConstantExpression filterExpression = ConvertedConstant(filterValue, ruleTyped.FilterParam.Type, $"rule filter {ruleName}");
 
-        LambdaExpression actual = Expression.Lambda(
-            ruleTyped.Body,
-            ruleTyped.EntityParam,
-            ruleTyped.FilterParam
-        );
+        return Inline(ruleTyped.Body, ruleTyped.EntityParam, ruleTyped.FilterParam, filterExpression);
+    }
 
-        Expression<Func<TEntity, bool>> predicate = Expression.Lambda<Func<TEntity, bool>>
-        (
-            Expression.Invoke(actual, _parameterExpression, filterExpression),
-            _parameterExpression
-        );
+    /// <remarks>
+    /// Inlines the predicate instead of using <see cref="Expression.Invoke(Expression, Expression[])"/>:
+    /// EF Core cannot translate member access on an invoked lambda's parameter (e.g. <c>range.From</c>).
+    /// </remarks>
+    private Expression<Func<TEntity, bool>> Inline(
+        Expression body,
+        ParameterExpression entityParam,
+        ParameterExpression filterParam,
+        ConstantExpression filterValue)
+    {
+        Expression inlined = new ParameterReplacer(new Dictionary<ParameterExpression, Expression>
+        {
+            [entityParam] = _parameterExpression,
+            [filterParam] = filterValue
+        }).Visit(body);
 
-        return predicate;
+        return Expression.Lambda<Func<TEntity, bool>>(inlined, _parameterExpression);
+    }
 
+    private sealed class ParameterReplacer(Dictionary<ParameterExpression, Expression> replacements) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node)
+            => replacements.GetValueOrDefault(node) ?? base.VisitParameter(node);
     }
 
     public Expression<Func<TEntity, object>> BuildSortExpression(string propertyName)
@@ -121,22 +133,14 @@ public class ExpressionBuilder<TEntity>
             return false;
         }
 
-        LambdaExpression actual = Expression.Lambda(
-            expressionWith2Params.Body,
-            expressionWith2Params.EntityParam,
-            expressionWith2Params.FilterParam
-        );
-
         ConstantExpression filterExpression =
             ConvertedConstant(filterValue, expressionWith2Params.FilterParam.Type, $"property {prop.Name}");
 
-        Expression<Func<TEntity, bool>> predicate = Expression.Lambda<Func<TEntity, bool>>
-        (
-            Expression.Invoke(actual, _parameterExpression, filterExpression),
-            _parameterExpression
-        );
-
-        result = predicate;
+        result = Inline(
+            expressionWith2Params.Body,
+            expressionWith2Params.EntityParam,
+            expressionWith2Params.FilterParam,
+            filterExpression);
 
         return true;
     }
