@@ -22,6 +22,8 @@ public static partial class ErrorKeys
             public const string InvalidFilterValue = DtPrefix + "invalid-filter-value";
 
             public const string InvalidMatchMode = DtPrefix + "invalid-match-mode";
+
+            public const string InvalidRule = DtPrefix + "invalid-rule";
         }
     }
 }

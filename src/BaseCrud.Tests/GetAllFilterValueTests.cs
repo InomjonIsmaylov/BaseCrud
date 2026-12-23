@@ -228,4 +228,30 @@ public sealed class GetAllFilterValueTests : IDisposable
         Assert.Equal(400, result.StatusCode);
         Assert.Equal("validation.datatable.invalid-match-mode", Assert.Single(result.Errors).ErrorKey);
     }
+
+    [Theory]
+    [InlineData(""" "nope": { "value": null, "matchMode": "rule" } """)]
+    [InlineData(""" "nope": { "value": 1, "matchMode": "rule" } """)]
+    [InlineData(""" "ranked": { "value": 1, "matchMode": "rule" } """)]
+    [InlineData(""" "minRank": { "value": null, "matchMode": "rule" } """)]
+    public async Task Unknown_rule_returns_bad_request(string filters)
+    {
+        foreach (string deserializer in new[] { "newtonsoft", "stj", "stj-prime-converter" })
+        {
+            var result = await _db.Service.GetAllAsync(Parse(deserializer, filters), null);
+
+            Assert.Equal(400, result.StatusCode);
+            Assert.Equal("validation.datatable.invalid-rule", Assert.Single(result.Errors).ErrorKey);
+        }
+    }
+
+    [Fact]
+    public async Task Rule_value_that_can_not_be_converted_returns_bad_request()
+    {
+        var result = await _db.Service.GetAllAsync(
+            Parse("stj", """ "minRank": { "value": "x", "matchMode": "rule" } """), null);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
+    }
 }

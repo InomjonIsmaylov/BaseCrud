@@ -39,6 +39,14 @@ public class ExpressionBuilder<TEntity>
         return property is not null;
     }
 
+    /// <summary>Whether a value-less rule named <paramref name="ruleName"/> is registered for <typeparamref name="TEntity"/>.</summary>
+    public bool HasRule(string ruleName)
+        => CustomFilterExpressionsHandler.GetRule(_entityType, ruleName) is not null;
+
+    /// <summary>Whether a rule taking a filter value named <paramref name="ruleName"/> is registered for <typeparamref name="TEntity"/>.</summary>
+    public bool HasRuleFilter(string ruleName)
+        => CustomFilterExpressionsHandler.GetTypedRule(_entityType, ruleName) is not null;
+
     private PropertyInfo ResolvePropertyOrThrow(string propertyName)
         => TryResolveProperty(propertyName, out PropertyInfo? property)
             ? property

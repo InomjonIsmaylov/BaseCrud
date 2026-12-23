@@ -97,6 +97,26 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
                 );
         }
 
+        foreach (string rule in dataTableMeta.Rules)
+        {
+            if (!ExpressionBuilder.HasRule(rule))
+                return BadRequest(
+                    new DataTableValidationServiceError(
+                        $"Unknown rule '{rule}'",
+                        ErrorKey: ErrorKeys.Validation.Datatable.InvalidRule)
+                );
+        }
+
+        foreach ((string rule, object _) in dataTableMeta.RuleFilters)
+        {
+            if (!ExpressionBuilder.HasRuleFilter(rule))
+                return BadRequest(
+                    new DataTableValidationServiceError(
+                        $"Unknown rule '{rule}' for a rule with a value",
+                        ErrorKey: ErrorKeys.Validation.Datatable.InvalidRule)
+                );
+        }
+
         IQueryable<TEntity> query;
 
         try
