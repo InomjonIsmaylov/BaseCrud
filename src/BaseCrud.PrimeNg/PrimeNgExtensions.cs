@@ -1,26 +1,42 @@
-﻿using BaseCrud.Expressions;
+﻿using System.Diagnostics.CodeAnalysis;
+using BaseCrud.Expressions;
 
 namespace BaseCrud.PrimeNg;
 
 public class PrimeNgExtensions
 {
-    public static ExpressionConstraintsEnum ConvertToConstraintsEnum(string constraint) =>
-        constraint switch
+    /// <summary>Unknown match modes fall back to <see cref="ExpressionConstraintsEnum.Equals"/>.</summary>
+    public static ExpressionConstraintsEnum ConvertToConstraintsEnum(string constraint)
+        => TryConvertToConstraintsEnum(constraint, out ExpressionConstraintsEnum? result)
+            ? result
+            : ExpressionConstraintsEnum.Equals;
+
+    /// <summary>
+    /// Maps a PrimeNG match mode to a constraint. A missing (null) match mode means equals;
+    /// an unrecognized one returns <see langword="false"/>.
+    /// </summary>
+    public static bool TryConvertToConstraintsEnum(
+        string? matchMode,
+        [NotNullWhen(true)] out ExpressionConstraintsEnum? constraint)
+    {
+        constraint = matchMode switch
         {
+            null or "equals" or "is" or "dateIs" => ExpressionConstraintsEnum.Equals,
+            "notEquals" or "isNot" or "dateIsNot" => ExpressionConstraintsEnum.NotEquals,
             "startsWith" => ExpressionConstraintsEnum.StartsWith,
             "contains" => ExpressionConstraintsEnum.Contains,
             "endsWith" => ExpressionConstraintsEnum.EndsWith,
-            "equals" => ExpressionConstraintsEnum.Equals,
-            "notEquals" => ExpressionConstraintsEnum.NotEquals,
             "in" => ExpressionConstraintsEnum.In,
+            "notIn" => ExpressionConstraintsEnum.NotIn,
             "lessThan" => ExpressionConstraintsEnum.LessThan,
             "lessThanOrEqual" => ExpressionConstraintsEnum.LessThanOrEqual,
             "greaterThan" => ExpressionConstraintsEnum.GreaterThan,
             "greaterThanOrEqual" => ExpressionConstraintsEnum.GreaterThanOrEqual,
-            "is" => ExpressionConstraintsEnum.Equals,
-            "isNot" => ExpressionConstraintsEnum.NotEquals,
-            "after" => ExpressionConstraintsEnum.After,
-            "before" => ExpressionConstraintsEnum.Before,
-            _ => ExpressionConstraintsEnum.Equals
+            "after" or "dateAfter" => ExpressionConstraintsEnum.After,
+            "before" or "dateBefore" => ExpressionConstraintsEnum.Before,
+            _ => null
         };
+
+        return constraint is not null;
+    }
 }

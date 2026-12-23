@@ -119,4 +119,45 @@ public sealed class GetAllFilterValueTests : IDisposable
         Assert.Equal(["abc", "gamma"],
             await KeysAsync(deserializer, """ "minRank": { "value": 2, "matchMode": "rule" } """));
     }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task NotIn_filter_excludes_listed_values(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha"],
+            await KeysAsync(deserializer, """ "languageId": { "value": [1], "matchMode": "notIn" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task PrimeNg_date_match_modes(string deserializer)
+    {
+        Assert.Equal(["gamma"],
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01T00:00:00", "matchMode": "dateIs" } """));
+        Assert.Equal(["abc", "alpha", "beta"],
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01T00:00:00", "matchMode": "dateIsNot" } """));
+        Assert.Equal(["alpha", "beta"],
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-02-15T00:00:00", "matchMode": "dateBefore" } """));
+        Assert.Equal(["abc", "gamma"],
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-02-15T00:00:00", "matchMode": "dateAfter" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Missing_match_mode_means_equals(string deserializer)
+    {
+        Assert.Equal(["beta", "gamma"],
+            await KeysAsync(deserializer, """ "languageId": { "value": 1 } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Unknown_match_mode_returns_bad_request(string deserializer)
+    {
+        var result = await _db.Service.GetAllAsync(
+            Parse(deserializer, """ "key": { "value": "a", "matchMode": "fuzzy" } """), null);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("validation.datatable.invalid-match-mode", Assert.Single(result.Errors).ErrorKey);
+    }
 }

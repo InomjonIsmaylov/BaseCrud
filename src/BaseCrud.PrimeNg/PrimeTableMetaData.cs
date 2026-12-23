@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using BaseCrud.Abstractions.Entities;
 using BaseCrud.Entities;
+using BaseCrud.Expressions;
 
 namespace BaseCrud.PrimeNg;
 
@@ -40,9 +41,23 @@ public class PrimeTableMetaData : IDataTableMetaData
     public PaginationMetaData PaginationMetaData => new(First, Rows);
 
     [JsonIgnore]
-    public IEnumerable<FilterExpressionMetaData> FilterExpressionMetaData =>
-        ActivePropertyFilters.Select(filter => new FilterExpressionMetaData(filter.Key,
-            PrimeNgExtensions.ConvertToConstraintsEnum(filter.Value.MatchMode!), filter.Value.Value!));
+    public IEnumerable<FilterExpressionMetaData> FilterExpressionMetaData
+    {
+        get
+        {
+            foreach ((string @field, FilterMetadata filter) in ActivePropertyFilters)
+            {
+                if (PrimeNgExtensions.TryConvertToConstraintsEnum(filter.MatchMode, out ExpressionConstraintsEnum? constraint))
+                    yield return new FilterExpressionMetaData(@field, constraint, filter.Value);
+            }
+        }
+    }
+
+    [JsonIgnore]
+    public IEnumerable<(string Field, string MatchMode)> UnknownMatchModeFilters =>
+        ActivePropertyFilters
+            .Where(f => !PrimeNgExtensions.TryConvertToConstraintsEnum(f.Value.MatchMode, out _))
+            .Select(f => (f.Key, f.Value.MatchMode!));
 
     [JsonIgnore]
     public IEnumerable<SortingExpressionMetaData> SortingExpressionMetaData =>

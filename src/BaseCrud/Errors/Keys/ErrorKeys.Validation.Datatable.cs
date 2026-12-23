@@ -20,6 +20,8 @@ public static partial class ErrorKeys
             public const string InvalidFilterField = DtPrefix + "invalid-filter-field";
 
             public const string InvalidFilterValue = DtPrefix + "invalid-filter-value";
+
+            public const string InvalidMatchMode = DtPrefix + "invalid-match-mode";
         }
     }
 }
