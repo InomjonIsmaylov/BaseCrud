@@ -47,8 +47,10 @@ public class PrimeTableMetaData : IDataTableMetaData
         {
             foreach ((string @field, FilterMetadata filter) in ActivePropertyFilters)
             {
-                if (PrimeNgExtensions.TryConvertToConstraintsEnum(filter.MatchMode, out ExpressionConstraintsEnum? constraint))
-                    yield return new FilterExpressionMetaData(@field, constraint, filter.Value);
+                if (!PrimeNgExtensions.TryConvertToConstraintsEnum(filter.MatchMode, out ExpressionConstraintsEnum? constraint))
+                    throw new InvalidFilterValueException($"Unknown match mode '{filter.MatchMode}' for filter '{@field}'");
+
+                yield return new FilterExpressionMetaData(@field, constraint, filter.Value);
             }
         }
     }

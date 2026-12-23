@@ -21,8 +21,10 @@ public class PrimeNgExtensions
     {
         constraint = matchMode switch
         {
-            null or "equals" or "is" or "dateIs" => ExpressionConstraintsEnum.Equals,
-            "notEquals" or "isNot" or "dateIsNot" => ExpressionConstraintsEnum.NotEquals,
+            null or "equals" or "is" => ExpressionConstraintsEnum.Equals,
+            "notEquals" or "isNot" => ExpressionConstraintsEnum.NotEquals,
+            "dateIs" => ExpressionConstraintsEnum.DateIs,
+            "dateIsNot" => ExpressionConstraintsEnum.DateIsNot,
             "startsWith" => ExpressionConstraintsEnum.StartsWith,
             "contains" => ExpressionConstraintsEnum.Contains,
             "endsWith" => ExpressionConstraintsEnum.EndsWith,
@@ -32,8 +34,10 @@ public class PrimeNgExtensions
             "lessThanOrEqual" => ExpressionConstraintsEnum.LessThanOrEqual,
             "greaterThan" => ExpressionConstraintsEnum.GreaterThan,
             "greaterThanOrEqual" => ExpressionConstraintsEnum.GreaterThanOrEqual,
-            "after" or "dateAfter" => ExpressionConstraintsEnum.After,
-            "before" or "dateBefore" => ExpressionConstraintsEnum.Before,
+            "after" => ExpressionConstraintsEnum.After,
+            "before" => ExpressionConstraintsEnum.Before,
+            "dateAfter" => ExpressionConstraintsEnum.DateAfter,
+            "dateBefore" => ExpressionConstraintsEnum.DateBefore,
             _ => null
         };
 

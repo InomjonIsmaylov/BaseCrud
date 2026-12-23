@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BaseCrud.Expressions;
 using BaseCrud.PrimeNg;
 using Newtonsoft.Json;
 
@@ -133,13 +134,46 @@ public sealed class GetAllFilterValueTests : IDisposable
     public async Task PrimeNg_date_match_modes(string deserializer)
     {
         Assert.Equal(["gamma"],
-            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01T00:00:00", "matchMode": "dateIs" } """));
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01", "matchMode": "dateIs" } """));
         Assert.Equal(["abc", "alpha", "beta"],
-            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01T00:00:00", "matchMode": "dateIsNot" } """));
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01", "matchMode": "dateIsNot" } """));
         Assert.Equal(["alpha", "beta"],
-            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-02-15T00:00:00", "matchMode": "dateBefore" } """));
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01", "matchMode": "dateBefore" } """));
         Assert.Equal(["abc", "gamma"],
-            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-02-15T00:00:00", "matchMode": "dateAfter" } """));
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-02-01", "matchMode": "dateAfter" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Legacy_is_match_mode_uses_exact_datetime(string deserializer)
+    {
+        Assert.Equal(Array.Empty<string>(),
+            await KeysAsync(deserializer, """ "createdDate": { "value": "2026-03-01T00:00:00", "matchMode": "is" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task DateIs_on_string_property_returns_bad_request(string deserializer)
+    {
+        var result = await _db.Service.GetAllAsync(
+            Parse(deserializer, """ "key": { "value": "2026-03-01", "matchMode": "dateIs" } """), null);
+
+        Assert.Equal(400, result.StatusCode);
+        Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Cleared_filter_with_unknown_match_mode_is_ignored(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha", "beta", "gamma"],
+            await KeysAsync(deserializer, """ "key": { "value": null, "matchMode": "fuzzy" } """));
+    }
+
+    [Fact]
+    public void ConvertToConstraintsEnum_unknown_mode_returns_equals()
+    {
+        Assert.Equal(ExpressionConstraintsEnum.Equals, PrimeNgExtensions.ConvertToConstraintsEnum("fuzzy"));
     }
 
     [Theory]

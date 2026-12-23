@@ -1,4 +1,5 @@
 using BaseCrud.Expressions;
+using BaseCrud.PrimeNg;
 
 namespace BaseCrud.Tests;
 
@@ -117,6 +118,15 @@ public class ExpressionBuilderFieldNameTests
     {
         Assert.Throws<ArgumentException>(() =>
             _translations.BuildFilterExpression(Translations.AsQueryable(), Meta.Filter("nope", "equals", "x")));
+    }
+
+    [Fact]
+    public void Unknown_filter_match_mode_throws()
+    {
+        PrimeTableMetaData meta = Meta.Filter("key", "fuzzy", "a");
+
+        Assert.Throws<InvalidFilterValueException>(() =>
+            _translations.BuildFilterExpression(Translations.AsQueryable(), meta).ToArray());
     }
 
     [Fact]

@@ -138,7 +138,7 @@ public sealed class TranslationDb : IDisposable
         Context.Translations.AddRange(
             new Translation { Key = "beta", LanguageId = 1, Rank = 1, CreatedDate = new DateTime(2026, 1, 1) },
             new Translation { Key = "alpha", LanguageId = 2, CreatedDate = new DateTime(2026, 2, 1) },
-            new Translation { Key = "gamma", LanguageId = 1, Rank = 3, CreatedDate = new DateTime(2026, 3, 1) },
+            new Translation { Key = "gamma", LanguageId = 1, Rank = 3, CreatedDate = new DateTime(2026, 3, 1, 14, 30, 0) },
             new Translation { Key = "abc", LanguageId = 2, Rank = 2, CreatedDate = new DateTime(2026, 4, 1) });
         Context.SaveChanges();
 

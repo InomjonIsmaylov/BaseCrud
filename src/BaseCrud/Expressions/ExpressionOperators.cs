@@ -165,6 +165,10 @@ public class ExpressionBuilder<TEntity>
                 nameof(ExpressionConstraintsEnum.IsNotEmpty) => Expression.Not(Expression.Call(typeof(string), "IsNullOrEmpty", null, property)),
                 nameof(ExpressionConstraintsEnum.After) => Expression.GreaterThan(property, Constant()),
                 nameof(ExpressionConstraintsEnum.Before) => Expression.LessThan(property, Constant()),
+                nameof(ExpressionConstraintsEnum.DateIs) => DateIsExpression(property, prop, Constant, constraint),
+                nameof(ExpressionConstraintsEnum.DateIsNot) => Expression.Not(DateIsExpression(property, prop, Constant, constraint)),
+                nameof(ExpressionConstraintsEnum.DateBefore) => DateBeforeExpression(property, prop, Constant, constraint),
+                nameof(ExpressionConstraintsEnum.DateAfter) => DateAfterExpression(property, prop, Constant, constraint),
                 _ => throw new ArgumentOutOfRangeException(nameof(constraint), constraint, null)
             };
         }
@@ -199,4 +203,84 @@ public class ExpressionBuilder<TEntity>
             ? Expression.Constant(converted, type)
             : throw new InvalidFilterValueException(
                 $"Filter value '{filterValue}' for {target} can not be converted to {type.Name}");
+
+    private static BinaryExpression DateIsExpression(
+        MemberExpression property,
+        PropertyInfo prop,
+        Func<ConstantExpression> constantFactory,
+        ExpressionConstraintsEnum constraint)
+    {
+        (ConstantExpression start, ConstantExpression next) = DateDayRange(constantFactory(), prop, constraint);
+
+        return Expression.AndAlso(
+            Expression.GreaterThanOrEqual(property, start),
+            Expression.LessThan(property, next));
+    }
+
+    private static BinaryExpression DateBeforeExpression(
+        MemberExpression property,
+        PropertyInfo prop,
+        Func<ConstantExpression> constantFactory,
+        ExpressionConstraintsEnum constraint)
+    {
+        (ConstantExpression start, _) = DateDayRange(constantFactory(), prop, constraint);
+
+        return Expression.LessThan(property, start);
+    }
+
+    private static BinaryExpression DateAfterExpression(
+        MemberExpression property,
+        PropertyInfo prop,
+        Func<ConstantExpression> constantFactory,
+        ExpressionConstraintsEnum constraint)
+    {
+        (_, ConstantExpression next) = DateDayRange(constantFactory(), prop, constraint);
+
+        return Expression.GreaterThanOrEqual(property, next);
+    }
+
+    private static (ConstantExpression Start, ConstantExpression Next) DateDayRange(
+        ConstantExpression valueConstant,
+        PropertyInfo prop,
+        ExpressionConstraintsEnum constraint)
+    {
+        Type propertyType = prop.PropertyType;
+        Type underlying = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+        object? raw = valueConstant.Value
+                      ?? throw new InvalidFilterValueException(
+                          $"Filter value for property {prop.Name} can not be converted to {propertyType.Name}");
+
+        object startValue;
+        object nextValue;
+
+        if (underlying == typeof(DateTime))
+        {
+            DateTime start = ((DateTime)raw).Date;
+            DateTime next = start.AddDays(1);
+            startValue = propertyType == underlying ? start : (DateTime?)start;
+            nextValue = propertyType == underlying ? next : (DateTime?)next;
+        }
+        else if (underlying == typeof(DateTimeOffset))
+        {
+            DateTimeOffset value = (DateTimeOffset)raw;
+            DateTimeOffset start = new(value.Date, value.Offset);
+            DateTimeOffset next = start.AddDays(1);
+            startValue = propertyType == underlying ? start : (DateTimeOffset?)start;
+            nextValue = propertyType == underlying ? next : (DateTimeOffset?)next;
+        }
+        else if (underlying == typeof(DateOnly))
+        {
+            DateOnly start = (DateOnly)raw;
+            DateOnly next = start.AddDays(1);
+            startValue = propertyType == underlying ? start : (DateOnly?)start;
+            nextValue = propertyType == underlying ? next : (DateOnly?)next;
+        }
+        else
+        {
+            throw new InvalidFilterValueException(
+                $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {propertyType.Name}");
+        }
+
+        return (Expression.Constant(startValue, propertyType), Expression.Constant(nextValue, propertyType));
+    }
 }

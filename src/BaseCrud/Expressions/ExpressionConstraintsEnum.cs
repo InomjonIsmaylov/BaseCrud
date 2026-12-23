@@ -48,4 +48,12 @@ public sealed class ExpressionConstraintsEnum
     public static readonly ExpressionConstraintsEnum After = new(nameof(After), ConstraintApplyableTo.Date);
 
     public static readonly ExpressionConstraintsEnum Before = new(nameof(Before), ConstraintApplyableTo.Date);
+
+    public static readonly ExpressionConstraintsEnum DateIs = new(nameof(DateIs), ConstraintApplyableTo.Date);
+
+    public static readonly ExpressionConstraintsEnum DateIsNot = new(nameof(DateIsNot), ConstraintApplyableTo.Date);
+
+    public static readonly ExpressionConstraintsEnum DateBefore = new(nameof(DateBefore), ConstraintApplyableTo.Date);
+
+    public static readonly ExpressionConstraintsEnum DateAfter = new(nameof(DateAfter), ConstraintApplyableTo.Date);
 }
