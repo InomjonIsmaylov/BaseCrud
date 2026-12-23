@@ -33,7 +33,7 @@ All derive from `ServiceError(ErrorMessage, ErrorKey, Description?)`:
 - `DataTableValidationServiceError` — datatable metadata (`validation.datatable.error` default).
 - `IdValidationServiceError` — id guards (`validation.id.error` default).
 - `NotFoundServiceError` — missing row (`db.not-found-by-id` default).
-- `DatabaseUpdateError` / `DatabaseInsertError` — persistence failures (`db.update-error` / `db.insert-error` defaults).
+- `DatabaseUpdateError` / `DatabaseInsertError` — persistence failures (`db.update-error` / `db.insert-error` **defaults on the type**; see table below for what BaseCrud actually returns).
 
 ## HTTP mapping
 
@@ -85,25 +85,31 @@ Protected helpers on `BaseCrudService` (`Ok`, `BadRequest`, `NotFound`, `Interna
 
 ## Error keys
 
-Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below match `BaseCrudService` return paths verified in source.
+Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below match `BaseCrudService` / `BaseCrudProtectedMethods` return paths verified in source.
 
 | Key | Status | Cause | Fix |
 |---|---|---|---|
-| `db.not-found-by-id` | 404 | no active row with that id | check id / row was deactivated |
+| `db.not-found-by-id` | 404 | no active row with that id (or id outside `customAction` scope on `DeactivateByIdAsync` since 10.2.0) | check id / scope / row was deactivated |
 | `db.is-deactivated` | 400 | updating a deactivated row | reactivate or reject in UI |
-| `db.insert-error` / `db.update-error` | 400 / 500 | `DatabaseInsertError` / `DatabaseUpdateError` (e.g. patch `ExecuteUpdate` affected 0 rows → `500` with `db.update-error`) | inspect `errorMessage`; unhandled `DbUpdateException` from EF may still surface as `500` from the host |
-| `no-entities-to-change` | 400 | insert/update save affected no rows | check entity state / concurrency |
+| `db.update-error` | 500 | setter `PatchUpdateAsync` when `ExecuteUpdate` affects 0 rows (`DatabaseUpdateError` default key) | inspect logs / entity state |
+| `no-entities-to-change` | 400 | insert/update `SaveChanges` affected 0 rows (`DatabaseInsertError` / `DatabaseUpdateError` with this key) | check entity state / concurrency |
 | `validation.error` | 400 | generic validation | read `errorMessage` |
-| `validation.id.not-zero` / `validation.id.invalid-id-should-be-default` | 400 | insert with an id set | send default id on insert |
-| `validation.id.is-zero` / `validation.id.invalid-id-should-not-be-default` / `validation.id.empty-guid` | 400 | update without id | send the id |
+| `validation.id.error` | 400 | `GetByIdAsync` / `GetEntityByIdAsync` with `int` id below `1` | send id ≥ 1 |
+| `validation.id.empty-guid` | 400 | **insert** with `Guid` other than `Guid.Empty` | omit id or send `00000000-0000-0000-0000-000000000000` |
+| `validation.id.not-zero` | 400 | **insert** with non-zero `int` id | send `0` on insert |
+| `validation.id.invalid-id-should-be-default` | 400 | **insert** with non-default id for other key types | send `default(TKey)` |
+| `validation.id.is-zero` | 400 | **update** with `int` id `0` | send real id |
+| `validation.id.invalid-id-should-not-be-default` | 400 | **update** with `default(TKey)` (e.g. `Guid.Empty`) | send real id |
 | `validation.datatable.rows-number-below-one` | 400 | `rows < 1` | send `rows ≥ 1` |
 | `validation.datatable.first-number-below-one` | 400 | `first < 0` | send `first ≥ 0` |
 | `validation.datatable.invalid-sort-field` | 400 | sort field not an entity property | fix name |
 | `validation.datatable.invalid-filter-field` | 400 | filter key not an entity property | fix name or use a rule |
-| `validation.datatable.invalid-filter-value` | 400 | value not convertible / mode not applicable to type | fix value or mode |
+| `validation.datatable.invalid-filter-value` | 400 | value not convertible / mode not applicable to type / rule value bad type | fix value or mode |
 | `validation.datatable.invalid-match-mode` | 400 | unknown match mode | use a listed mode (see `frontend.md`) |
-| `validation.datatable.invalid-rule` | 400 | rule not registered (or value/no-value mismatch) | register with `AddRule` / `AddRule<T>` |
+| `validation.datatable.invalid-rule` | 400 | unknown rule, or value/no-value mismatch with `AddRule` / `AddRule<T>` | fix rule name or payload shape |
 | `validation.jsonPatch.idImmutable` / `unsupportedOperation` / `applyFailed` | 400 | bad JSON Patch | see `references/customizing.md` |
+
+`db.insert-error` is the default on `DatabaseInsertError`, but **`HandleInsertAsync` always sets `ErrorKey` to `no-entities-to-change`** — consumers should not expect `db.insert-error` from stock `InsertAsync`. Unhandled `DbUpdateException` from EF still surfaces as **500** from the host unless you catch it.
 
 ## Symptom → cause → fix
 
@@ -113,15 +119,16 @@ Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below matc
 | `DuplicateDtoMappingException` at startup | two classes map the same entity/DTO pair | remove duplicate `IDtoMapping` |
 | EF "could not be translated" on query | non-translatable call in `SelectExpression`, filter, or `customAction` | use EF-supported expressions only |
 | `InvalidOperationException`: two `IFilterExpression<T>` for same entity | duplicate filter class registration | keep one filter class per entity |
-| `InvalidOperationException`: unable to resolve `I…Service` | assembly not scanned, interface does not extend `ICrudService` / `IEfCrudService`, or implementation abstract | fix `Assemblies`, interface, concrete service class |
+| `InvalidOperationException`: **Sequence contains no matching element** at startup | scanned service class’s public interface does not extend `ICrudService` / `IEfCrudService` (discovery uses `First` on the owning interface) | declare `I{Entity}Service : IEfCrudService<…>`; list assembly in `Assemblies` |
 | Update wipes fields | `UpdateMappingToEntity` drops columns not on the DTO | copy `Id`, `Active`, audit fields, and unmapped columns from `entity` |
-| `404` after deactivate on read | reads use `Active == true` only | expected; deactivated rows are hidden |
+| `404` on `GetByIdAsync` after deactivate | reads use `Active == true` only | expected; use `GetEntityByIdAsync` only if `204` for missing is OK |
+| `204` on `GetEntityByIdAsync` for missing id | null entity maps to No Content | expected; use `GetByIdAsync` for `404` |
 | PATCH ignored or `415` | Newtonsoft not configured or wrong `Content-Type` | `AddNewtonsoftJson()`; `application/json-patch+json` |
-| `globalFilter` has no effect | no `IGlobalFilterExpression` in the entity’s assembly | add global filter (see `references/customizing.md`) |
+| `globalFilter` has no effect | no `IGlobalFilterExpression` in the entity’s assembly | add one per entity (works since **10.2.0** when registered) |
 | `400` `validation.datatable.*` on table query | bad paging, field, value, mode, or rule | fix payload; see table above |
 | `InvalidFilterValueException` / `InvalidOperationException` in tests calling `GetQuery` directly | bypassed `GetAllAsync` validation | expect exceptions, or call `GetAllAsync` and assert `400` keys |
 
 ## Verify
 
-1. Force a known failure (e.g. `GET` with unknown id) → `404` body is `[{ "errorKey": "db.not-found-by-id", … }]`.
+1. `GET` unknown id via `GetByIdAsync` → `404` with `db.not-found-by-id`; same via `GetEntityByIdAsync` → `204`.
 2. `POST …/query` with `rows: 0` → `400` and `validation.datatable.rows-number-below-one`.

@@ -6,17 +6,54 @@
 
 ## Decision ladder (cheapest first)
 
-1. **`customAction`** — per-call query scoping on any read (and `DeactivateByIdAsync`).
+1. **`customAction`** — per-call query scoping on reads and `DeactivateByIdAsync` (see below).
 2. **`IFilterExpression<TEntity>`** — custom property match modes and named rules for the data table.
-3. **`IGlobalFilterExpression<TEntity, TKey>`** — wire up `globalFilter`.
+3. **`IGlobalFilterExpression<TEntity, TKey>`** — wire up `globalFilter` (fixed in **10.2.0**).
 4. **Override a public `virtual` method** on `BaseCrudService` — when every call needs the same behavior.
-5. **Wrap or add methods** — for `PatchUpdateAsync` and `DeactivateByIdAsync` (not `virtual`).
+5. **Wrap or add methods** — for `PatchUpdateAsync` (not `virtual`) and for `DeactivateByIdAsync` (not `virtual`, but accepts `customAction` on the base method).
 
 ---
 
 ### 1. `customAction`
 
-Runs after filters/global search and before count/paging:
+On **10.2.x**, `customAction` is accepted and applied on:
+
+| Applies | Methods |
+|---|---|
+| Yes | `GetAllAsync`, `GetAllAsync<TResult>`, `GetListAsync`, `GetListAsync<TResult>`, `GetFullEntityListAsync`, `GetEntityListAsync`, `GetByIdAsync`, `GetByIdAsync<TResult>`, `GetEntityByIdAsync`, `DeactivateByIdAsync` |
+| No | `InsertAsync`, `UpdateAsync`, all `PatchUpdateAsync` overloads |
+
+Runs after filters/global search (on `GetAllAsync`) and before count/paging. On `GetByIdAsync` / `GetEntityByIdAsync`, the base query is already restricted to `Id`; `customAction` further narrows the row (out of scope → no row).
+
+**`DeactivateByIdAsync` (since 10.2.0):** if `customAction` is set and the id is not in the scoped query, the call returns **`404`** `db.not-found-by-id` and the row is **not** deactivated.
+
+**Writes have no `customAction`.** Enforce the same scope before insert/update/patch by loading through a read with the same `customAction`, then fail if the row is missing:
+
+```csharp
+static ValueTask<IQueryable<Order>> OwnerScope(
+    CrudActionContext<Order, Guid, int> ctx) =>
+    ValueTask.FromResult(
+        ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName));
+
+public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
+    OrderDetailsDto entity,
+    IUserProfile<int>? userProfile,
+    CancellationToken cancellationToken = default)
+{
+    ServiceResult<Order?> scoped = await GetEntityByIdAsync(
+        entity.Id, userProfile, customAction: OwnerScope, cancellationToken);
+
+    scoped.TryGetResult(out Order? row);
+    if (row is null)
+        return NotFound(new NotFoundServiceError());
+
+    return await base.UpdateAsync(entity, userProfile, cancellationToken);
+}
+```
+
+(`GetEntityByIdAsync` returns **`204`** when no row matches; `TryGetResult` is still `true`, so test the entity for `null`. `GetByIdAsync` returns **`404`** for the same case if you prefer.)
+
+Per-call scoping example:
 
 ```csharp
 ServiceResult<QueryResult<OrderDto>> result = await service.GetAllAsync(
@@ -33,12 +70,32 @@ ServiceResult<QueryResult<OrderDto>> result = await service.GetAllAsync(
 - `DataTableMetaData`
 - `CancellationToken`
 
-Available on every read method and `DeactivateByIdAsync`.
+---
 
-**Every query of this service:** override a public `virtual` read and pass a fixed `customAction` to `base`:
+**Every query of this service:** override each public **`virtual` read** and forward a composed `customAction` to `base` (do not discard the caller’s `customAction`):
+
+- `GetAllAsync` / `GetAllAsync<TResult>`
+- `GetListAsync` / `GetListAsync<TResult>`
+- `GetFullEntityListAsync`
+- `GetEntityListAsync`
+- `GetByIdAsync` / `GetByIdAsync<TResult>`
+- `GetEntityByIdAsync`
+
+`DeactivateByIdAsync` is **not** `virtual`; call `base.DeactivateByIdAsync(..., customAction: …)` from a new method, or pass `customAction` on each delete call.
 
 ```csharp
 // ProductService : BaseCrudService<Product, ProductDto, ProductDetailsDto, Guid, int>
+// Product has CreatedBy; IUserProfile<int> exposes UserName (not a tenant id).
+static async ValueTask<IQueryable<Product>> ProductScope(
+    CrudActionContext<Product, Guid, int> ctx,
+    Func<CrudActionContext<Product, Guid, int>, ValueTask<IQueryable<Product>>>? callerAction)
+{
+    IQueryable<Product> query = callerAction != null
+        ? await callerAction(ctx)
+        : ctx.Queryable;
+    return query.Where(p => p.CreatedBy == ctx.UserProfile!.UserName);
+}
+
 public override Task<ServiceResult<QueryResult<ProductDto>>> GetAllAsync(
     IDataTableMetaData meta,
     IUserProfile<int>? user,
@@ -47,10 +104,11 @@ public override Task<ServiceResult<QueryResult<ProductDto>>> GetAllAsync(
     => base.GetAllAsync(
         meta,
         user,
-        ctx => ValueTask.FromResult(
-            ctx.Queryable.Where(p => p.TenantId == user!.TenantId)),
+        ctx => ProductScope(ctx, customAction),
         cancellationToken);
 ```
+
+Apply the same `ProductScope` wrapper on the other virtual reads listed above.
 
 ---
 
@@ -87,7 +145,7 @@ public sealed class PriceRange
 
 Rule names are **case-sensitive** and are the contract with the frontend — keep the comment listing them up to date.
 
-Unknown rule → `400` `validation.datatable.invalid-rule`. Unconvertible rule value or wrong value/no-value shape → `400` `validation.datatable.invalid-filter-value`.
+Unknown rule name, or **value/no-value mismatch** (value sent to a value-less rule or `null` sent to `AddRule<TValue>`) → `400` `validation.datatable.invalid-rule`. A registered rule whose value **cannot be converted** to the rule type → `400` `validation.datatable.invalid-filter-value`.
 
 Before shipping a rule with an object value, verify it deserializes with the project’s JSON setup by calling `GetAllAsync` in a test.
 
@@ -95,9 +153,10 @@ Before shipping a rule with an object value, verify it deserializes with the pro
 
 ### 3. `IGlobalFilterExpression<TEntity, TKey>`
 
-Must live in the **entity’s** assembly; the first implementation found is used:
+Since **10.2.0**, `globalFilter` on `PrimeTableMetaData` is applied via `IGlobalFilterExpression<TEntity, TKey>` for the service’s entity, resolved from the **entity’s assembly** (**one** implementation per entity; `TKey` matches the entity key, or use `IGlobalFilterExpression<TEntity>` when `TKey` is `int`):
 
 ```csharp
+using System.Linq.Expressions;
 using BaseCrud.Abstractions.Expressions;
 
 public sealed class ProductGlobalFilter : IGlobalFilterExpression<Product, Guid>
@@ -107,13 +166,13 @@ public sealed class ProductGlobalFilter : IGlobalFilterExpression<Product, Guid>
 }
 ```
 
-Without it, `globalFilter` in `PrimeTableMetaData` is ignored.
+Without a registered implementation, `globalFilter` is ignored.
 
 ---
 
 ### 4. Override public `virtual` methods
 
-On `BaseCrudService`, public **virtual** entry points include all `GetAllAsync`, `GetListAsync`, `GetByIdAsync`, `InsertAsync`, and `UpdateAsync` overloads. **`PatchUpdateAsync` and `DeactivateByIdAsync` are not virtual** — add a new method or wrap instead.
+On `BaseCrudService`, public **virtual** entry points include all read methods listed in §1, plus `InsertAsync` and `UpdateAsync` overloads. **`PatchUpdateAsync` and `DeactivateByIdAsync` are not virtual** — add a new method or wrap instead (`DeactivateByIdAsync` still honors `customAction` on the base implementation).
 
 Protected members you can compose:
 
@@ -154,10 +213,13 @@ public override async Task<ServiceResult<ProductDetailsDto>> InsertAsync(
 - Apply failures → `validation.jsonPatch.applyFailed`.
 - Patch applies to the DTO, then flows through `UpdateMappingToEntity` and `UpdateAsync`.
 
-Also available:
+**Setter-based** `PatchUpdateAsync` (`Action<UpdateSettersBuilder<TEntity>>`) uses EF `ExecuteUpdate` on the entity set. It does **not** run `UpdateMappingToEntity` or your `UpdateAsync` overrides (no DTO-level validation unless you wrap the call).
 
-- `PatchUpdateAsync(id, setters => setters.SetProperty(p => p.Price, 10m), user)` — EF `ExecuteUpdate` on the entity.
-- `PatchUpdateAsync(predicate, setters => …, user)` — bulk update by predicate (`ServiceResult<int>` rows affected).
+```csharp
+await service.PatchUpdateAsync(id, s => { s.SetProperty(p => p.Price, 10m); }, user);
+```
+
+**Bulk** `PatchUpdateAsync(predicate, setters => …)` runs against `DbSet<TEntity>` with **no** `Active == true` filter — deactivated rows can match unless the predicate excludes them. Also skips `UpdateMappingToEntity`.
 
 Controllers need `AddNewtonsoftJson()` for `JsonPatchDocument` binding (see `references/setup.md`).
 
@@ -170,5 +232,6 @@ Controllers need `AddNewtonsoftJson()` for `JsonPatchDocument` binding (see `ref
 ## Verify
 
 1. Custom rule appears in `GetAllAsync` with `{ "filters": { "myRule": { "matchMode": "rule", "value": null } } }`.
-2. `globalFilter` narrows results after `IGlobalFilterExpression` is registered.
-3. JSON Patch with `Content-Type: application/json-patch+json` updates only intended fields.
+2. `globalFilter` narrows results after `IGlobalFilterExpression` is registered in the entity assembly.
+3. `DeactivateByIdAsync` with `customAction` returns `404` for an id outside the scope and leaves the row active.
+4. JSON Patch with `Content-Type: application/json-patch+json` updates only intended fields.
