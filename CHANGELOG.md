@@ -1,5 +1,36 @@
 # Changelog
 
+## 10.2.0
+
+- Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
+  EF Core translation error (HTTP 500). `ExpressionBuilderHelper.And` now rebinds both predicates
+  to one parameter.
+- A filter whose value is `null` (how PrimeNG reports a cleared column filter) is now ignored
+  instead of failing with `ArgumentNullException` (HTTP 500). With System.Text.Json, a JSON `null`
+  rule value is now recognized as a value-less rule.
+- The `notIn` match mode and PrimeNG's date match modes `dateIs`, `dateIsNot`, `dateBefore`,
+  `dateAfter` now work through `PrimeTableMetaData` (they previously ran as `equals`).
+  A missing match mode still means `equals`.
+- **Behavior change:** the date match modes compare whole calendar days, like PrimeNG:
+  `dateIs` matches any time on that day, `dateIsNot` matches other days and rows with a `null`
+  date, `dateBefore` matches earlier days, `dateAfter` matches later days. `9999-12-31` is
+  handled without overflow. The legacy `is`, `isNot`, `before`, `after` modes stay exact.
+  Send date values as `yyyy-MM-dd` (local day) to avoid a UTC day shift.
+  New `ExpressionConstraintsEnum` members: `DateIs`, `DateIsNot`, `DateBefore`, `DateAfter`.
+- **Behavior change:** custom property filters registered for `Equals` no longer apply to the
+  `date*` modes; register them for the new constraints if needed.
+- **Behavior change:** an unknown match mode now returns `400 Bad Request` with error key
+  `validation.datatable.invalid-match-mode` instead of silently running as `equals`.
+  Calling `ExpressionBuilder` / `GetQuery` directly with an unknown match mode throws
+  `InvalidFilterValueException`. `PrimeNgExtensions.ConvertToConstraintsEnum` keeps its fallback;
+  use the new `PrimeNgExtensions.TryConvertToConstraintsEnum` to detect unknown modes.
+- **Behavior change:** an unknown rule name (`matchMode: "rule"`) now returns `400 Bad Request` with
+  error key `validation.datatable.invalid-rule` instead of throwing `InvalidOperationException`
+  (HTTP 500). Calling `ExpressionBuilder` directly still throws.
+- Added `ExpressionBuilder<TEntity>.HasRule(string)`, `ExpressionBuilder<TEntity>.HasRuleFilter(string)`
+  and the default-implemented `IDataTableMetaData.UnknownMatchModeFilters`.
+- Added an agent skill under `skills/basecrud/` (see `docs/docs/ai-agents.md`).
+
 ## 10.1.0
 
 - Sort and filter field names are now matched case-insensitively, so the camelCase names a JSON
