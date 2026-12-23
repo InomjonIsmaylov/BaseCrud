@@ -9,6 +9,10 @@ public static class ExpressionBuilderHelper
         IQueryable<TEntity> queryable,
         IDataTableMetaData dataTableMeta)
     {
+        if (dataTableMeta.UnknownMatchModeFilters.FirstOrDefault() is { Field: not null } unknown)
+            throw new InvalidFilterValueException(
+                $"Unknown match mode '{unknown.MatchMode}' for filter '{unknown.Field}'");
+
         foreach (FilterExpressionMetaData filter in dataTableMeta.FilterExpressionMetaData)
             queryable = queryable.Where(
                 expressionBuilder.BuildFilterExpression(filter.PropertyName, filter.Constraint, filter.Value));

@@ -40,6 +40,8 @@ public class PrimeTableMetaData : IDataTableMetaData
     [JsonIgnore]
     public PaginationMetaData PaginationMetaData => new(First, Rows);
 
+    /// <summary>Filters with a known match mode; unknown ones are reported by <see cref="UnknownMatchModeFilters"/>.</summary>
+    /// <remarks>Must not throw: MVC model validation enumerates public properties of bound models.</remarks>
     [JsonIgnore]
     public IEnumerable<FilterExpressionMetaData> FilterExpressionMetaData
     {
@@ -47,10 +49,8 @@ public class PrimeTableMetaData : IDataTableMetaData
         {
             foreach ((string @field, FilterMetadata filter) in ActivePropertyFilters)
             {
-                if (!PrimeNgExtensions.TryConvertToConstraintsEnum(filter.MatchMode, out ExpressionConstraintsEnum? constraint))
-                    throw new InvalidFilterValueException($"Unknown match mode '{filter.MatchMode}' for filter '{@field}'");
-
-                yield return new FilterExpressionMetaData(@field, constraint, filter.Value);
+                if (PrimeNgExtensions.TryConvertToConstraintsEnum(filter.MatchMode, out ExpressionConstraintsEnum? constraint))
+                    yield return new FilterExpressionMetaData(@field, constraint, filter.Value);
             }
         }
     }
