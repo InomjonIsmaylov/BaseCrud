@@ -22,7 +22,7 @@ The user asks to add CRUD or an API for entity **X** (list/query, get-by-id, ins
 
 4. **Service** — interface from `templates/IService.cs.txt`; implementation from `templates/Service.cs.txt` (primary constructor: concrete `{{DbContext}}`, `IDtoMappingRegistry`; you may add `ILogger<T>` or other dependencies). Do **not** register the service in DI.
 
-5. **Database** — add `DbSet<{{Entity}}>` on the context; if the project uses EF migrations, run `dotnet ef migrations add Add{{Entity}}` and update the database.
+5. **Database** — add `DbSet<{{Entity}}>` on the context. If the project uses EF migrations, run `dotnet ef migrations add Add{{Entity}}` and update the database. A new project without migrations needs one of: migrations (package `Microsoft.EntityFrameworkCore.Design`, then the commands above), or — for prototypes only — `db.Database.EnsureCreated()` in a startup scope. Register the context with the provider and a connection string from configuration, e.g. `builder.Services.AddDbContext<{{DbContext}}>(o => o.UseSqlite(builder.Configuration.GetConnectionString("Default")));` with `"ConnectionStrings": { "Default": "Data Source=app.db" }` in `appsettings.json`.
 
 6. **Endpoints** — detect the project's style:
    - Classes deriving `ControllerBase` / `Controller` → `templates/Controller.cs.txt` (`{{Entities}}Controller`, route `api/[controller]`).

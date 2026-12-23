@@ -15,7 +15,7 @@ Decide from **what the task changes**, not only which files exist in the repo:
 - Work is API/backend-only (entities, services, endpoints, EF) → backend path below.
 - Full-stack (same repo has both a `.csproj` and `angular.json` / `primeng`, and the task touches both) → read **both** references; start with backend (`setup.md` / `add-crud-feature.md`), then `frontend.md`.
 
-**Backend path:** find the BaseCrud package version in the `.csproj` (`BaseCrud.ALL` or `BaseCrud.*`). If it is not 10.2.x, read `references/upgrading.md` first.
+**Backend path:** find the BaseCrud package version in the `.csproj` (`BaseCrud.ALL` or `BaseCrud.*`), or in `Directory.Packages.props` with central package management. If it is not 10.2.x, read `references/upgrading.md` first. With project references instead of packages, read `<Version>` in the BaseCrud repository's `src/Directory.Build.props`.
 
 ## Mental model
 
