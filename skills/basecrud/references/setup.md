@@ -31,14 +31,9 @@
    ```csharp
    using BaseCrud.PrimeNg;
 
-   // Controllers
+   // Controllers (the controller template has a JSON Patch action, so Newtonsoft is required)
    builder.Services.AddControllers()
-       .AddJsonOptions(o =>
-       {
-           o.JsonSerializerOptions.Converters.Add(new FilterMetadataConverter());
-           o.JsonSerializerOptions.Converters.Add(new PrimeTableMetaConverter());
-       })
-       .AddNewtonsoftJson(); // only if you expose JSON Patch endpoints
+       .AddNewtonsoftJson();
 
    // Minimal APIs
    builder.Services.ConfigureHttpJsonOptions(o =>
@@ -48,9 +43,7 @@
    });
    ```
 
-   `AddNewtonsoftJson` requires package `Microsoft.AspNetCore.Mvc.NewtonsoftJson`. With it, **MVC uses Newtonsoft for all controller JSON bodies**, so the System.Text.Json converters in `AddJsonOptions` do **not** apply to controller actions — BaseCrud still deserializes `PrimeTableMetaData` correctly under Newtonsoft (see `GetAllFilterValueTests` deserializer `"newtonsoft"`). **Minimal APIs** use `ConfigureHttpJsonOptions` (STJ); register the converters there.
-
-   Controller projects that use `templates/Controller.cs.txt` (JSON Patch `PATCH`) should call `.AddNewtonsoftJson()` on `AddControllers()`.
+   `AddNewtonsoftJson` requires package `Microsoft.AspNetCore.Mvc.NewtonsoftJson`. With it, MVC uses Newtonsoft for all controller JSON bodies, and BaseCrud reads `PrimeTableMetaData` correctly under Newtonsoft — no converters needed. Controller projects without Newtonsoft (no PATCH action) can instead register the two converters with `.AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(...))`. **Minimal APIs** use `ConfigureHttpJsonOptions` (System.Text.Json); register the converters there.
 
 6. **Authorization:** endpoint templates use `[Authorize]` and `.RequireAuthorization()`. Configure `AddAuthentication(...)` with the project's scheme, `AddAuthorization()`, and `app.UseAuthentication(); app.UseAuthorization();` — otherwise protected endpoints return 401 or fail at runtime. If the project has no auth yet, ask the user; do not remove the attributes silently. `CurrentUser.From` reads `ClaimTypes.NameIdentifier`; adjust to match the issuer's claims.
 
@@ -64,7 +57,6 @@ Minimal backend bootstrap after packages and `DbContext` exist:
 using System.Reflection;
 using BaseCrud;
 using BaseCrud.Abstractions;
-using BaseCrud.PrimeNg;
 
 builder.Services.AddDbContext<AppDbContext>(/* provider-specific options */);
 
@@ -74,11 +66,6 @@ builder.Services.AddBaseCrudService(new BaseCrudServiceOptions
 });
 
 builder.Services.AddControllers()
-    .AddJsonOptions(o =>
-    {
-        o.JsonSerializerOptions.Converters.Add(new FilterMetadataConverter());
-        o.JsonSerializerOptions.Converters.Add(new PrimeTableMetaConverter());
-    })
     .AddNewtonsoftJson(); // required for Controller PATCH + JsonPatchDocument; package Microsoft.AspNetCore.Mvc.NewtonsoftJson
 
 builder.Services.AddAuthentication(/* scheme */)

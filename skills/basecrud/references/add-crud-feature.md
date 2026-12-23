@@ -142,7 +142,7 @@ Also copy `ProductDto`, `ProductDetailsDto`, `IProductService`, `ProductService`
 - Manual `services.AddScoped<IProductService, ProductService>()` → duplicates `AddBaseCrudService` registration.
 - Missing `DbSet<Product>` → failures when the service queries the entity.
 - Controller `PATCH` without `AddNewtonsoftJson()` → model binding fails for `JsonPatchDocument`.
-- Wrong id on insert/update: `CheckInsertValidity` rejects insert when `Guid` is not `Guid.Empty` (`validation.id.empty-guid`) or `int` is not `0` (`validation.id.not-zero`); other key types must be `default` (`validation.id.invalid-id-should-be-default`). **`UpdateAsync`** with `int` id `0` returns `validation.id.is-zero`. The stock template `InsertMappingToEntity` expressions do **not** copy `Id` from the DTO, so these errors usually mean a custom mapping set `Id` on insert or the client sent a non-default id in the body.
+- Wrong id on insert/update: `CheckInsertValidity` rejects insert when `Guid` is not `Guid.Empty` (`validation.id.empty-guid`) or `int` is not `0` (`validation.id.not-zero`); other key types must be `default` (`validation.id.invalid-id-should-be-default`). **`UpdateAsync`** with `int` id `0` returns `validation.id.is-zero`. The stock template `InsertMappingToEntity` expressions do **not** copy `Id` from the DTO, so the insert errors only occur when a custom mapping sets `Id`.
 
 ## Verify
 
