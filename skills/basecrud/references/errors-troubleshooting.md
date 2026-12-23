@@ -115,7 +115,7 @@ Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below matc
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `MissingDtoMappingException` at startup or on `TResult` read | no `IDtoMapping` for that entity/DTO pair, or assembly not in `Assemblies` | add mapping class; list assembly in `AddBaseCrudService` |
+| `MissingDtoMappingException` at startup or on `TResult` read | no `IDtoMapping` for that entity/DTO pair, or assembly not in `Assemblies` | add a mapping class per `templates/DtoMappings.cs.txt` / `references/add-crud-feature.md` step 3; list the assembly in `AddBaseCrudService`. Message text: `No IDtoMapping found for {Entity} → {Dto}.` or `… required by service {Service}.` (see `MissingDtoMappingException` in `BaseCrud.Abstractions`) |
 | `DuplicateDtoMappingException` at startup | two classes map the same entity/DTO pair | remove duplicate `IDtoMapping` |
 | EF "could not be translated" on query | non-translatable call in `SelectExpression`, filter, or `customAction` | use EF-supported expressions only |
 | `InvalidOperationException`: two `IFilterExpression<T>` for same entity | duplicate filter class registration | keep one filter class per entity |

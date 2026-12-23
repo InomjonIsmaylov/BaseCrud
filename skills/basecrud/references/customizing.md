@@ -30,7 +30,8 @@ Runs after filters/global search (on `GetAllAsync`) and before count/paging. On 
 **Writes have no `customAction`.**
 
 - **Insert:** there is no row to load — stamp the owner on the incoming DTO in an `InsertAsync` override before calling `base.InsertAsync`. BaseCrud never sets `CreatedBy` itself, so the DTO must declare `CreatedBy` and its `InsertMappingToEntity` must copy it (the stock templates do not); otherwise new rows have a `null` owner and their creator cannot read them back.
-- **Update:** scope with a read using the same `customAction`, then fail if the row is missing:
+- **Insert / update:** `InsertAsync` and `UpdateAsync` each have **DTO and entity** overloads (`TDtoFull` / `TEntity` on `BaseCrudService`). Guard **both** overloads for the same rules (or delegate one to the other).
+- **Update (DTO):** scope with a read using the same `customAction`, then fail if the row is missing:
 
 ```csharp
 // A missing user name must match nothing; `CreatedBy == null` would match every unowned row.
@@ -54,6 +55,18 @@ public override async Task<ServiceResult<OrderDetailsDto>> InsertAsync(
     return await base.InsertAsync(entity, userProfile, cancellationToken);
 }
 
+public override async Task<ServiceResult<Order>> InsertAsync(
+    Order entity,
+    IUserProfile<int>? userProfile,
+    CancellationToken cancellationToken = default)
+{
+    if (string.IsNullOrEmpty(userProfile?.UserName))
+        return BadRequest(new ValidationServiceError("An authenticated user is required", "order.owner-required"));
+
+    entity.CreatedBy = userProfile.UserName;
+    return await base.InsertAsync(entity, userProfile, cancellationToken);
+}
+
 public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
     OrderDetailsDto entity,
     IUserProfile<int>? userProfile,
@@ -68,9 +81,26 @@ public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
 
     return await base.UpdateAsync(entity, userProfile, cancellationToken);
 }
+
+public override async Task<ServiceResult<Order>> UpdateAsync(
+    Order entity,
+    IUserProfile<int>? userProfile,
+    CancellationToken cancellationToken = default)
+{
+    ServiceResult<Order?> scoped = await GetEntityByIdAsync(
+        entity.Id, userProfile, customAction: OwnerScope, cancellationToken);
+
+    scoped.TryGetResult(out Order? row);
+    if (row is null)
+        return NotFound(new NotFoundServiceError());
+
+    return await base.UpdateAsync(entity, userProfile, cancellationToken);
+}
 ```
 
-(`GetEntityByIdAsync` returns **`204`** when no row matches; `TryGetResult` is still `true`, so test the entity for `null`. `GetByIdAsync` returns **`404`** for the same case if you prefer.)
+(`GetEntityByIdAsync` uses **`QueryableOfUntrackedActive`** and does not attach the row — safe for an ownership check before the entity `UpdateAsync` overload. It returns **`204`** when no row matches; `TryGetResult` is still `true`, so test the entity for `null`. `GetByIdAsync` returns **`404`** for the same case if you prefer.)
+
+**Existing data:** after you add owner scoping, rows with a `null` `CreatedBy` (or your owner column) **disappear** from scoped reads. Backfill them before turning on owner filters in production.
 
 **JSON Patch** — see §5; scope must run **before** `PatchUpdateAsync` (an `UpdateAsync` override does not run until after the patch is applied).
 
@@ -99,16 +129,42 @@ ServiceResult<QueryResult<OrderDto>> result = await service.GetAllAsync(
 
 ---
 
-**Every query of this service:** override each public **`virtual` read** and forward a composed `customAction` to `base` (do not discard the caller’s `customAction`):
+**Every query of this service:** override **every** public `virtual` read on `BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>` (signatures from `BaseCrud.EntityFrameworkCore/BaseCrudService.cs`; substitute your closed types). By-id methods return `ServiceResult<…?>`; `TResult` overrides repeat `where TResult : class, IDataTransferObject<TEntity, TKey>` (required on override — not shortened to `class` alone). On **`ICrudService`**, `GetListAsync` / `GetListAsync<TResult>` take **non-nullable** `IUserProfile<TUserKey> userProfile` (the non-`TResult` implementation also accepts nullable, but match the interface in overrides).
 
-- `GetAllAsync` / `GetAllAsync<TResult>`
-- `GetListAsync` / `GetListAsync<TResult>`
-- `GetFullEntityListAsync`
-- `GetEntityListAsync`
-- `GetByIdAsync` / `GetByIdAsync<TResult>`
-- `GetEntityByIdAsync`
+```text
+virtual Task<ServiceResult<QueryResult<TDto>>> GetAllAsync(
+    IDataTableMetaData dataTableMeta,
+    IUserProfile<TUserKey>? userProfile,
+    Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
+    CancellationToken cancellationToken = default)
 
-`DeactivateByIdAsync` is **not** `virtual`; call `base.DeactivateByIdAsync(..., customAction: …)` from a new method, or pass `customAction` on each delete call.
+virtual Task<ServiceResult<QueryResult<TResult>>> GetAllAsync<TResult>(… same parameters …)
+    where TResult : class, IDataTransferObject<TEntity, TKey>
+
+virtual Task<ServiceResult<IAsyncEnumerable<TEntity>>> GetEntityListAsync(
+    IUserProfile<TUserKey>? userProfile, … customAction …, CancellationToken cancellationToken = default)
+
+virtual Task<ServiceResult<IAsyncEnumerable<TDto>>> GetListAsync(
+    IUserProfile<TUserKey> userProfile, … customAction …, CancellationToken cancellationToken = default)
+
+virtual Task<ServiceResult<IAsyncEnumerable<TResult>>> GetListAsync<TResult>(
+    IUserProfile<TUserKey> userProfile, … customAction …, CancellationToken cancellationToken = default)
+    where TResult : class, IDataTransferObject<TEntity, TKey>
+
+virtual Task<ServiceResult<IAsyncEnumerable<TDtoFull>>> GetFullEntityListAsync(
+    IUserProfile<TUserKey>? userProfile, … customAction …, CancellationToken cancellationToken = default)
+
+virtual Task<ServiceResult<TEntity?>> GetEntityByIdAsync(TKey id, IUserProfile<TUserKey>? userProfile, …)
+
+virtual Task<ServiceResult<TDtoFull?>> GetByIdAsync(TKey id, IUserProfile<TUserKey>? userProfile, …)
+
+virtual Task<ServiceResult<TResult?>> GetByIdAsync<TResult>(TKey id, IUserProfile<TUserKey>? userProfile, …)
+    where TResult : class, IDataTransferObject<TEntity, TKey>
+```
+
+Forward a composed `customAction` to `base` on each (do not discard the caller’s `customAction`).
+
+`DeactivateByIdAsync` is **not** `virtual`; pass `customAction` on each delete call, or expose a guarded wrapper (§5).
 
 ```csharp
 // ProductService : BaseCrudService<Product, ProductDto, ProductDetailsDto, Guid, int>
@@ -275,13 +331,68 @@ Supported operations: `add`, `remove`, `replace`, `test`. `move` / `copy` and an
 await service.PatchUpdateAsync(id, s => { s.SetProperty(p => p.Price, 10m); }, user);
 ```
 
-**Bulk** `PatchUpdateAsync(predicate, setters => …)` runs against `DbSet<TEntity>` with **no** `Active == true` filter — deactivated rows can match unless the predicate excludes them. Also skips `UpdateMappingToEntity`.
+**Bulk** `PatchUpdateAsync(predicate, setters => …)` runs against `DbSet<TEntity>` with **no** `Active == true` filter — deactivated rows can match unless the predicate excludes them. Also skips `UpdateMappingToEntity`. Signature (`IEfCrudService`):
+
+`Task<ServiceResult<int>> PatchUpdateAsync(Expression<Func<TEntity, bool>> predicate, Action<UpdateSettersBuilder<TEntity>> setPropertyCalls, IUserProfile<TUserKey>? userProfile, CancellationToken cancellationToken = default)`
+
+AND your owner predicate into the caller’s filter:
+
+```csharp
+string owner = userProfile!.UserName!;
+return await service.PatchUpdateAsync(
+    p => p.Active && p.CreatedBy == owner && p.CategoryId == categoryId,
+    s => { s.SetProperty(p => p.Archived, true); },
+    userProfile);
+```
+
+#### Guard non-virtual `PatchUpdateAsync` / `DeactivateByIdAsync` for interface callers
+
+`PatchUpdateAsync` and `DeactivateByIdAsync` are **not `virtual`**, so overrides do not apply. Typical layout: `IProductService : IEfCrudService<Product, …>` and `class ProductService : BaseCrudService<Product, …>, IProductService`. Re-implement the interface members so **DI callers through `IProductService`** hit your guard; code that holds **`ProductService` directly** and calls `base` methods bypasses it.
+
+```csharp
+public sealed class ProductService(AppDbContext db, IDtoMappingRegistry registry)
+    : BaseCrudService<Product, ProductDto, ProductDetailsDto, Guid, int>(db, registry),
+      IProductService
+{
+    async Task<ServiceResult<ProductDetailsDto>> IEfCrudService<Product, ProductDto, ProductDetailsDto, Guid, int>.PatchUpdateAsync(
+        Guid id,
+        JsonPatchDocument<ProductDetailsDto> patch,
+        IUserProfile<int>? userProfile,
+        CancellationToken cancellationToken)
+    {
+        ServiceResult<Product?> scoped = await GetEntityByIdAsync(
+            id, userProfile, customAction: ProductScope, cancellationToken);
+
+        scoped.TryGetResult(out Product? row);
+        if (row is null)
+            return NotFound(new NotFoundServiceError());
+
+        return await base.PatchUpdateAsync(id, patch, userProfile, cancellationToken);
+    }
+
+    async Task<ServiceResult> ICrudService<Product, ProductDto, ProductDetailsDto, Guid, int>.DeactivateByIdAsync(
+        Guid id,
+        IUserProfile<int>? userProfile,
+        Func<CrudActionContext<Product, Guid, int>, ValueTask<IQueryable<Product>>>? customAction,
+        CancellationToken cancellationToken)
+        => await base.DeactivateByIdAsync(
+            id,
+            userProfile,
+            customAction: ctx => ProductScope(ctx, callerAction: customAction),
+            cancellationToken);
+
+    // ProductScope(ctx, callerAction) from §1 …
+}
+```
+
+(`public new Task<…> PatchUpdateAsync(…)` hides the base member for **concrete** `ProductService` references only; prefer **explicit interface implementation** so `IProductService` / `IEfCrudService` / `ICrudService` dispatch to the guarded body.)
 
 Controllers need `AddNewtonsoftJson()` for `JsonPatchDocument` binding (see `references/setup.md`).
 
 ## Pitfalls
 
 - Prefer `customAction` over overriding; prefer overriding a public `virtual` method over reimplementing query logic.
+- Owner scoping hides legacy rows with a `null` owner column — backfill before enforcing scopes.
 - `SelectExpression` / filter predicates must be EF-translatable.
 - `UpdateMappingToEntity` must preserve `Id`, `Active`, audit fields, and DTO-unowned columns (see `references/add-crud-feature.md`).
 
