@@ -1,0 +1,37 @@
+using BaseCrud.ServiceResults;
+using Microsoft.AspNetCore.Mvc;
+
+namespace {{Namespace}};
+
+public static class ServiceResultHttpExtensions
+{
+    public static IActionResult ToActionResult<T>(this ServiceResult<T> result)
+    {
+        if (!result.TryGetResult(out T? value))
+            return new ObjectResult(result.Errors) { StatusCode = result.StatusCode };
+
+        return value is null
+            ? new NoContentResult()
+            : new ObjectResult(value) { StatusCode = result.StatusCode };
+    }
+
+    public static IActionResult ToActionResult(this ServiceResult result)
+        => result.IsSuccess
+            ? new StatusCodeResult(result.StatusCode)
+            : new ObjectResult(result.Errors) { StatusCode = result.StatusCode };
+
+    public static IResult ToHttpResult<T>(this ServiceResult<T> result)
+    {
+        if (!result.TryGetResult(out T? value))
+            return Results.Json(result.Errors, statusCode: result.StatusCode);
+
+        return value is null
+            ? Results.NoContent()
+            : Results.Json(value, statusCode: result.StatusCode);
+    }
+
+    public static IResult ToHttpResult(this ServiceResult result)
+        => result.IsSuccess
+            ? Results.StatusCode(result.StatusCode)
+            : Results.Json(result.Errors, statusCode: result.StatusCode);
+}

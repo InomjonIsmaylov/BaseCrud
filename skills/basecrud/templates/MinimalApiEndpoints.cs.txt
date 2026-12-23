@@ -1,0 +1,47 @@
+using System.Security.Claims;
+using BaseCrud.PrimeNg;
+using Microsoft.AspNetCore.JsonPatch;
+using Newtonsoft.Json;
+
+namespace {{Namespace}};
+
+public static class {{Entity}}Endpoints
+{
+    public static RouteGroupBuilder Map{{Entities}}Endpoints(this IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder group = app.MapGroup("/api/{{Entities}}");
+
+        group.MapPost("/query", async (PrimeTableMetaData meta, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+            (await service.GetAllAsync(meta, CurrentUser.From(user), cancellationToken: ct)).ToHttpResult());
+
+        group.MapGet("/{id}", async ({{Key}} id, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+            (await service.GetByIdAsync(id, CurrentUser.From(user), cancellationToken: ct)).ToHttpResult());
+
+        group.MapPost("/", async ({{Entity}}DetailsDto dto, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+            (await service.InsertAsync(dto, CurrentUser.From(user), ct)).ToHttpResult());
+
+        group.MapPut("/{id}", async ({{Key}} id, {{Entity}}DetailsDto dto, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            dto.Id = id;
+
+            return (await service.UpdateAsync(dto, CurrentUser.From(user), ct)).ToHttpResult();
+        });
+
+        // JsonPatchDocument is Newtonsoft-based, so it can not be bound by System.Text.Json.
+        group.MapPatch("/{id}", async ({{Key}} id, HttpRequest request, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(request.Body);
+            var patch = JsonConvert.DeserializeObject<JsonPatchDocument<{{Entity}}DetailsDto>>(await reader.ReadToEndAsync(ct));
+
+            if (patch is null)
+                return Results.BadRequest();
+
+            return (await service.PatchUpdateAsync(id, patch, CurrentUser.From(user), ct)).ToHttpResult();
+        }).Accepts<object>("application/json-patch+json");
+
+        group.MapDelete("/{id}", async ({{Key}} id, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
+            (await service.DeactivateByIdAsync(id, CurrentUser.From(user), cancellationToken: ct)).ToHttpResult());
+
+        return group;
+    }
+}

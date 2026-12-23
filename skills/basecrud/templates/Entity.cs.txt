@@ -1,0 +1,12 @@
+using BaseCrud.Abstractions.Entities;
+
+namespace {{Namespace}};
+
+public class {{Entity}} : EntityBase<{{Key}}>
+{
+    public string Name { get; set; } = "";
+
+    public decimal Price { get; set; }
+
+    public string? Description { get; set; }
+}

@@ -1,0 +1,29 @@
+using System.Security.Claims;
+using BaseCrud.Abstractions.Entities;
+
+namespace {{Namespace}};
+
+public sealed class CurrentUser : IUserProfile<{{UserKey}}>
+{
+    public {{UserKey}} Id { get; set; }
+
+    public string? UserName { get; set; }
+
+    public string? Fullname { get; set; }
+
+    /// <summary>Returns <see langword="null"/> for anonymous requests; BaseCrud accepts a null profile.</summary>
+    public static CurrentUser? From(ClaimsPrincipal principal)
+    {
+        if (principal.Identity?.IsAuthenticated != true)
+            return null;
+
+        string? id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        return new CurrentUser
+        {
+            Id = id is not null && {{UserKey}}.TryParse(id, out {{UserKey}} parsed) ? parsed : default,
+            UserName = principal.FindFirstValue(ClaimTypes.Name),
+            Fullname = principal.FindFirstValue("name")
+        };
+    }
+}

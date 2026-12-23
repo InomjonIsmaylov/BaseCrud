@@ -1,0 +1,25 @@
+using BaseCrud.Entities;
+
+namespace {{Namespace}};
+
+/// <summary>List / data-table shape.</summary>
+public class {{Entity}}Dto : IDataTransferObject<{{Entity}}, {{Key}}>
+{
+    public {{Key}} Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public decimal Price { get; set; }
+}
+
+/// <summary>Details shape; also used for insert and update bodies.</summary>
+public class {{Entity}}DetailsDto : IDataTransferObject<{{Entity}}, {{Key}}>
+{
+    public {{Key}} Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public decimal Price { get; set; }
+
+    public string? Description { get; set; }
+}

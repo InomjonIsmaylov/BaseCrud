@@ -1,0 +1,71 @@
+using System.Linq.Expressions;
+using BaseCrud.Abstractions.Expressions;
+
+namespace {{Namespace}};
+
+public sealed class {{Entity}}Mappings :
+    IDtoMapping<{{Entity}}, {{Entity}}Dto, {{Key}}>,
+    IDtoMapping<{{Entity}}, {{Entity}}DetailsDto, {{Key}}>
+{
+    // SelectExpression runs inside EF queries: only EF-translatable members.
+    Expression<Func<{{Entity}}, {{Entity}}Dto>> IDtoMapping<{{Entity}}, {{Entity}}Dto, {{Key}}>.SelectExpression =>
+        entity => new {{Entity}}Dto
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            Price = entity.Price
+        };
+
+    Expression<Func<{{Entity}}Dto, {{Entity}}>> IDtoMapping<{{Entity}}, {{Entity}}Dto, {{Key}}>.InsertMappingToEntity =>
+        dto => new {{Entity}}
+        {
+            Name = dto.Name,
+            Price = dto.Price
+        };
+
+    // Carry over everything the DTO does not own, or the update wipes it.
+    Expression<Func<{{Entity}}, {{Entity}}Dto, {{Entity}}>> IDtoMapping<{{Entity}}, {{Entity}}Dto, {{Key}}>.UpdateMappingToEntity =>
+        (entity, dto) => new {{Entity}}
+        {
+            Id = entity.Id,
+            Active = entity.Active,
+            CreatedBy = entity.CreatedBy,
+            CreatedDate = entity.CreatedDate,
+            LastModifiedBy = entity.LastModifiedBy,
+            LastModifiedDate = entity.LastModifiedDate,
+            Name = dto.Name,
+            Price = dto.Price,
+            Description = entity.Description
+        };
+
+    Expression<Func<{{Entity}}, {{Entity}}DetailsDto>> IDtoMapping<{{Entity}}, {{Entity}}DetailsDto, {{Key}}>.SelectExpression =>
+        entity => new {{Entity}}DetailsDto
+        {
+            Id = entity.Id,
+            Name = entity.Name,
+            Price = entity.Price,
+            Description = entity.Description
+        };
+
+    Expression<Func<{{Entity}}DetailsDto, {{Entity}}>> IDtoMapping<{{Entity}}, {{Entity}}DetailsDto, {{Key}}>.InsertMappingToEntity =>
+        dto => new {{Entity}}
+        {
+            Name = dto.Name,
+            Price = dto.Price,
+            Description = dto.Description
+        };
+
+    Expression<Func<{{Entity}}, {{Entity}}DetailsDto, {{Entity}}>> IDtoMapping<{{Entity}}, {{Entity}}DetailsDto, {{Key}}>.UpdateMappingToEntity =>
+        (entity, dto) => new {{Entity}}
+        {
+            Id = entity.Id,
+            Active = entity.Active,
+            CreatedBy = entity.CreatedBy,
+            CreatedDate = entity.CreatedDate,
+            LastModifiedBy = entity.LastModifiedBy,
+            LastModifiedDate = entity.LastModifiedDate,
+            Name = dto.Name,
+            Price = dto.Price,
+            Description = dto.Description
+        };
+}

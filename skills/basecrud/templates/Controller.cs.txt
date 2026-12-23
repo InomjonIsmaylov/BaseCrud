@@ -1,0 +1,42 @@
+using BaseCrud.Abstractions.Entities;
+using BaseCrud.PrimeNg;
+using Microsoft.AspNetCore.JsonPatch;
+using Microsoft.AspNetCore.Mvc;
+
+namespace {{Namespace}};
+
+[ApiController]
+[Route("api/[controller]")]
+public class {{Entities}}Controller(I{{Entity}}Service service) : ControllerBase
+{
+    private IUserProfile<{{UserKey}}>? UserProfile => CurrentUser.From(User);
+
+    [HttpPost("query")]
+    public async Task<IActionResult> GetAll([FromBody] PrimeTableMetaData meta, CancellationToken ct)
+        => (await service.GetAllAsync(meta, UserProfile, cancellationToken: ct)).ToActionResult();
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById({{Key}} id, CancellationToken ct)
+        => (await service.GetByIdAsync(id, UserProfile, cancellationToken: ct)).ToActionResult();
+
+    [HttpPost]
+    public async Task<IActionResult> Insert([FromBody] {{Entity}}DetailsDto dto, CancellationToken ct)
+        => (await service.InsertAsync(dto, UserProfile, ct)).ToActionResult();
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update({{Key}} id, [FromBody] {{Entity}}DetailsDto dto, CancellationToken ct)
+    {
+        dto.Id = id;
+
+        return (await service.UpdateAsync(dto, UserProfile, ct)).ToActionResult();
+    }
+
+    // JsonPatchDocument is Newtonsoft-based: requires AddControllers().AddNewtonsoftJson().
+    [HttpPatch("{id}")]
+    public async Task<IActionResult> Patch({{Key}} id, [FromBody] JsonPatchDocument<{{Entity}}DetailsDto> patch, CancellationToken ct)
+        => (await service.PatchUpdateAsync(id, patch, UserProfile, ct)).ToActionResult();
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Deactivate({{Key}} id, CancellationToken ct)
+        => (await service.DeactivateByIdAsync(id, UserProfile, cancellationToken: ct)).ToActionResult();
+}

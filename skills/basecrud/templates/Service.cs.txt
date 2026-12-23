@@ -1,0 +1,8 @@
+using BaseCrud.Abstractions.Mapping;
+using BaseCrud.EntityFrameworkCore;
+
+namespace {{Namespace}};
+
+public class {{Entity}}Service({{DbContext}} dbContext, IDtoMappingRegistry mappingRegistry)
+    : BaseCrudService<{{Entity}}, {{Entity}}Dto, {{Entity}}DetailsDto, {{Key}}, {{UserKey}}>(dbContext, mappingRegistry),
+      I{{Entity}}Service;

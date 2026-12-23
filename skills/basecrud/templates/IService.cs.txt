@@ -1,0 +1,7 @@
+using BaseCrud.EntityFrameworkCore.Services;
+
+namespace {{Namespace}};
+
+// Registered in DI automatically by AddBaseCrudService; do not register it yourself.
+public interface I{{Entity}}Service
+    : IEfCrudService<{{Entity}}, {{Entity}}Dto, {{Entity}}DetailsDto, {{Key}}, {{UserKey}}>;
