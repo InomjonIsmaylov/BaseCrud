@@ -361,7 +361,7 @@ public sealed class ProductService(AppDbContext db, IDtoMappingRegistry registry
         CancellationToken cancellationToken)
     {
         ServiceResult<Product?> scoped = await GetEntityByIdAsync(
-            id, userProfile, customAction: ProductScope, cancellationToken);
+            id, userProfile, customAction: ctx => ProductScope(ctx, null), cancellationToken);
 
         scoped.TryGetResult(out Product? row);
         if (row is null)
