@@ -17,6 +17,7 @@ public sealed class CurrentUser : IUserProfile<{{UserKey}}>
         if (principal.Identity?.IsAuthenticated != true)
             return null;
 
+        // Id from ClaimTypes.NameIdentifier; missing or unparsable → default({{UserKey}}) — match your auth issuer.
         string? id = principal.FindFirstValue(ClaimTypes.NameIdentifier);
 
         return new CurrentUser

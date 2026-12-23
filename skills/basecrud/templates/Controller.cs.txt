@@ -1,10 +1,12 @@
 using BaseCrud.Abstractions.Entities;
 using BaseCrud.PrimeNg;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.AspNetCore.Mvc;
 
 namespace {{Namespace}};
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class {{Entities}}Controller(I{{Entity}}Service service) : ControllerBase
@@ -31,7 +33,7 @@ public class {{Entities}}Controller(I{{Entity}}Service service) : ControllerBase
         return (await service.UpdateAsync(dto, UserProfile, ct)).ToActionResult();
     }
 
-    // JsonPatchDocument is Newtonsoft-based: requires AddControllers().AddNewtonsoftJson().
+    // JsonPatchDocument is Newtonsoft-based: requires package Microsoft.AspNetCore.Mvc.NewtonsoftJson and AddControllers().AddNewtonsoftJson().
     [HttpPatch("{id}")]
     public async Task<IActionResult> Patch({{Key}} id, [FromBody] JsonPatchDocument<{{Entity}}DetailsDto> patch, CancellationToken ct)
         => (await service.PatchUpdateAsync(id, patch, UserProfile, ct)).ToActionResult();

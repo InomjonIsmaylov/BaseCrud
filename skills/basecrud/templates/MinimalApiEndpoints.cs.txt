@@ -9,7 +9,7 @@ public static class {{Entity}}Endpoints
 {
     public static RouteGroupBuilder Map{{Entities}}Endpoints(this IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder group = app.MapGroup("/api/{{Entities}}");
+        RouteGroupBuilder group = app.MapGroup("/api/{{Entities}}").RequireAuthorization();
 
         group.MapPost("/query", async (PrimeTableMetaData meta, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
             (await service.GetAllAsync(meta, CurrentUser.From(user), cancellationToken: ct)).ToHttpResult());
@@ -30,8 +30,18 @@ public static class {{Entity}}Endpoints
         // JsonPatchDocument is Newtonsoft-based, so it can not be bound by System.Text.Json.
         group.MapPatch("/{id}", async ({{Key}} id, HttpRequest request, I{{Entity}}Service service, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            using var reader = new StreamReader(request.Body);
-            var patch = JsonConvert.DeserializeObject<JsonPatchDocument<{{Entity}}DetailsDto>>(await reader.ReadToEndAsync(ct));
+            JsonPatchDocument<{{Entity}}DetailsDto>? patch;
+
+            try
+            {
+                using var reader = new StreamReader(request.Body);
+                patch = JsonConvert.DeserializeObject<JsonPatchDocument<{{Entity}}DetailsDto>>(
+                    await reader.ReadToEndAsync(ct));
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest();
+            }
 
             if (patch is null)
                 return Results.BadRequest();

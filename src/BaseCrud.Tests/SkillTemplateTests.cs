@@ -43,6 +43,31 @@ public class SkillTemplateTests
 
     public static TheoryData<string> Keys => ["int", "Guid"];
 
+    private static readonly string[] ExpectedTemplateFiles =
+    [
+        "Controller.cs.txt",
+        "DtoMappings.cs.txt",
+        "Dtos.cs.txt",
+        "Entity.cs.txt",
+        "IService.cs.txt",
+        "MinimalApiEndpoints.cs.txt",
+        "Service.cs.txt",
+        "ServiceResultHttpExtensions.cs.txt",
+        "UserProfile.cs.txt"
+    ];
+
+    [Fact]
+    public void Skill_templates_directory_contains_exact_expected_files()
+    {
+        string templatesDir = Path.Combine(FindRepoRoot(), "skills", "basecrud", "templates");
+        string[] actual = Directory.GetFiles(templatesDir, "*.cs.txt")
+            .Select(path => Path.GetFileName(path)!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(ExpectedTemplateFiles.Order(StringComparer.Ordinal), actual);
+    }
+
     [Theory]
     [MemberData(nameof(Keys))]
     public void Templates_compile_and_pass_startup_mapping_validation(string key)
