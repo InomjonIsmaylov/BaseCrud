@@ -13,7 +13,7 @@
 
 3. **`IUserProfile`:** copy `templates/UserProfile.cs.txt` (`CurrentUser : IUserProfile<{{UserKey}}>`, `CurrentUser.From(ClaimsPrincipal)`). Set `{{UserKey}}` to the same type as `TUserKey` on your services (use `int` if unsure). `From` may return `null` for anonymous callers; BaseCrud accepts a null profile. The template maps **`UserName`** from **`ClaimTypes.Name`**, **`Id`** from **`ClaimTypes.NameIdentifier`**, and **`Fullname`** from claim `"name"`. For row ownership / tenant keys, prefer a **stable unique id** (`IUserProfile.Id` from `NameIdentifier`) over display names — usernames can change. Align `From` with your issuer’s claims if you scope data per user.
 
-4. **Register BaseCrud** (scan every assembly that contains CRUD service implementations, `IDtoMapping` classes, `IFilterExpression` classes, or `IGlobalFilterExpression` classes). `IGlobalFilterExpression` must live in the **entity's** assembly:
+4. **Register BaseCrud** (scan every assembly that contains CRUD service implementations, `IDtoMapping` classes, or `IFilterExpression` classes). `IGlobalFilterExpression` classes are not found by this scan; they are looked up in the **entity's** assembly, so put them there:
 
    ```csharp
    using System.Reflection;

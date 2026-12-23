@@ -61,11 +61,15 @@ public sealed class UserFilters : IFilterExpression<User>
                         when: ExpressionConstraintsEnum.Contains));
 }
 
-/// <summary>Named rules used by GetAll rule tests.</summary>
+/// <summary>Named rules and a case-insensitive Contains on Key used by GetAll tests.</summary>
 public sealed class TranslationFilters : IFilterExpression<Translation>
 {
     public Func<FilterExpressions<Translation>, FilterExpressions<Translation>> FilterExpressions
         => filters => filters
+            .ForProperty(t => t.Key,
+                propFilterBuilder: b => b
+                    .HasFilter((t, value) => t.Key.ToLower().Contains(value.ToLower()),
+                        when: ExpressionConstraintsEnum.Contains))
             .AddRule("ranked", t => t.Rank != null)
             .AddRule("languageTwo", t => t.LanguageId == 2)
             .AddRule<int>("minRank", (t, min) => t.Rank >= min)

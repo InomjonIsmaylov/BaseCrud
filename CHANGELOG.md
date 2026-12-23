@@ -17,10 +17,11 @@
   failed with `400 invalid-filter-value` (or `500` with `PrimeTableMetaConverter`). Custom rule and
   property predicates are now inlined into the query instead of invoked, so EF Core can translate
   member access on the value.
-- Fixed: global search (`globalFilter` with an `IGlobalFilterExpression<TEntity>`) was never applied
-  because of a broken type lookup. It now uses the `IGlobalFilterExpression<TEntity, TKey>` for the
-  service's entity, found in the entity's assembly (one non-abstract class with a parameterless
-  constructor per entity). Existing global filter classes now take effect.
+- **Behavior change:** global search (`globalFilter` with an `IGlobalFilterExpression<TEntity>`) was
+  never applied because of a broken type lookup. It now uses the `IGlobalFilterExpression<TEntity, TKey>`
+  for the service's entity, found in the entity's assembly (one non-abstract class with a parameterless
+  constructor per entity). Previously dead global filter classes now run on every request that sends
+  `globalFilter`.
 - **Security fix:** `DeactivateByIdAsync` ignored its `customAction`, so a tenant/owner scope did not
   protect deactivation. A row outside the scope (active or not) now returns `404 Not Found` and is
   not changed.
@@ -38,7 +39,9 @@
   `dateIs` matches any time on that day, `dateIsNot` matches other days and rows with a `null`
   date, `dateBefore` matches earlier days, `dateAfter` matches later days. `9999-12-31` is
   handled without overflow. The legacy `is`, `isNot`, `before`, `after` modes stay exact.
-  Send date values as `yyyy-MM-dd` (local day) to avoid a UTC day shift.
+  Send date values as `yyyy-MM-dd` (local day) to avoid a UTC day shift. For `DateTimeOffset`
+  columns a date-only value is a UTC calendar day (previously the server's local offset); a value
+  with an explicit offset (e.g. `2026-03-05T00:00:00+02:00`) uses the day in that offset.
   New `ExpressionConstraintsEnum` members: `DateIs`, `DateIsNot`, `DateBefore`, `DateAfter`.
 - **Behavior change:** custom property filters registered for `Equals` no longer apply to the
   `date*` modes; register them for the new constraints if needed.

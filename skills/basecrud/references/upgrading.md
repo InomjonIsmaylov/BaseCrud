@@ -55,7 +55,7 @@ Consumers staying on **net8.0** are unaffected: NuGet resolves by target framewo
   - Remove test workarounds that guarded one-time filter registration across factories.
   - Optional: stop stripping null filters client-side (no longer required to avoid 500).
   - Clients that relied on unknown match modes behaving like `equals` must send `equals` explicitly.
-  - Send date-mode values as local `yyyy-MM-dd`.
+  - Send date-mode values as local `yyyy-MM-dd`. For `DateTimeOffset` columns a date-only value is a UTC calendar day (previously the server's local offset); send an explicit offset to match a day in another zone.
   - Re-register custom date handling on `DateIs` / `DateIsNot` / `DateBefore` / `DateAfter` if you previously hooked only `Equals`.
 
 ## After upgrading

@@ -103,7 +103,7 @@ internal static class FilterValueConverter
                 return Guid.TryParse(text, out Guid guid) ? guid : null;
 
             if (type == typeof(DateTimeOffset))
-                return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset dto)
+                return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset dto)
                     ? dto
                     : null;
 
@@ -128,7 +128,9 @@ internal static class FilterValueConverter
         if (value is DateTime dateTime)
         {
             if (type == typeof(DateTimeOffset))
-                return new DateTimeOffset(dateTime);
+                return new DateTimeOffset(dateTime.Kind == DateTimeKind.Unspecified
+                    ? DateTime.SpecifyKind(dateTime, DateTimeKind.Utc)
+                    : dateTime);
 
             if (type == typeof(DateOnly))
                 return DateOnly.FromDateTime(dateTime);

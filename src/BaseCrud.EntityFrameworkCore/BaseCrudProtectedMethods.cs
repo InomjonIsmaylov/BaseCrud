@@ -68,14 +68,12 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
                     ErrorKey: ErrorKeys.Validation.Datatable.FirstMustBeGreaterThanOrEqualToZero)
             );
 
-        foreach ((string field, string matchMode) in dataTableMeta.UnknownMatchModeFilters)
-        {
+        if (dataTableMeta.UnknownMatchModeFilters.FirstOrDefault() is { Field: not null } unknown)
             return BadRequest(
                 new DataTableValidationServiceError(
-                    $"Unknown match mode '{matchMode}' for filter '{field}'",
+                    $"Unknown match mode '{unknown.MatchMode}' for filter '{unknown.Field}'",
                     ErrorKey: ErrorKeys.Validation.Datatable.InvalidMatchMode)
             );
-        }
 
         foreach (SortingExpressionMetaData sort in dataTableMeta.SortingExpressionMetaData)
         {

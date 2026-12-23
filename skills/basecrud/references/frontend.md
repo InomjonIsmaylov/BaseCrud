@@ -115,7 +115,7 @@ readonly priceMatchModes = [
 
 The server coerces JSON values to the property type: numbers, numeric strings, ISO date strings, GUID strings, enum **numbers or names**, booleans, arrays for `in` / `notIn`. If coercion fails or the mode does not apply to the type → **`400`** `validation.datatable.invalid-filter-value`.
 
-**Dates:** for `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter`, send the user’s **local calendar day** as `yyyy-MM-dd`. `JSON.stringify(new Date())` uses UTC and can shift the day; use the `toBaseCrudMeta` adapter (or the same `toLocalDay` logic) when PrimeNG gives you a `Date`.
+**Dates:** for `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter`, send the user’s **local calendar day** as `yyyy-MM-dd`. `JSON.stringify(new Date())` uses UTC and can shift the day; use the `toBaseCrudMeta` adapter (or the same `toLocalDay` logic) when PrimeNG gives you a `Date`. For `DateTimeOffset` columns a date-only value is a UTC calendar day; to match a day in another offset, send it with that offset (e.g. `2026-03-05T00:00:00+02:00`).
 
 **Object-valued rules (since 10.2.0):** typed rules deserialize from JSON objects (property names case-insensitive; STJ, `PrimeTableMetaConverter`, Newtonsoft). Example backend:
 

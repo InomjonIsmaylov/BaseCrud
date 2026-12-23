@@ -81,6 +81,31 @@ public sealed class GetAllFilterValueTests : IDisposable
     }
 
     [Theory]
+    [InlineData("5")]
+    [InlineData("\"x\"")]
+    [InlineData("true")]
+    [InlineData("[1, 2]")]
+    public async Task Rule_with_non_object_value_for_object_rule_returns_bad_request(string value)
+    {
+        foreach (string deserializer in new[] { "newtonsoft", "stj", "stj-prime-converter" })
+        {
+            var result = await _db.Service.GetAllAsync(
+                Parse(deserializer, $$""" "rankBetween": { "value": {{value}}, "matchMode": "rule" } """), null);
+
+            Assert.Equal(400, result.StatusCode);
+            Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Custom_property_filter_replaces_the_default_match_mode(string deserializer)
+    {
+        Assert.Equal(["alpha"],
+            await KeysAsync(deserializer, """ "key": { "value": "AL", "matchMode": "contains" } """));
+    }
+
+    [Theory]
     [MemberData(nameof(Deserializers))]
     public async Task PrimeNg_short_comparison_match_modes(string deserializer)
     {

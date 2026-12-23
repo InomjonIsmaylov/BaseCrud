@@ -42,4 +42,66 @@ public class FilterValueTypeTests
     [Fact]
     public void String_value_filters_TimeSpan_property()
         => Assert.Equal(1, Count("length", "lessThan", "00:07:00"));
+
+    private static readonly Event[] DayEvents =
+    [
+        new() { Day = new DateOnly(2026, 3, 4), At = new DateTimeOffset(2026, 3, 4, 23, 0, 0, TimeSpan.Zero) },
+        new() { Day = new DateOnly(2026, 3, 5), At = new DateTimeOffset(2026, 3, 5, 0, 30, 0, TimeSpan.Zero) },
+        new() { Day = new DateOnly(2026, 3, 5), At = new DateTimeOffset(2026, 3, 5, 23, 30, 0, TimeSpan.Zero) },
+        new() { Day = new DateOnly(2026, 3, 6), At = new DateTimeOffset(2026, 3, 6, 1, 0, 0, TimeSpan.Zero) }
+    ];
+
+    private DateTimeOffset[] Moments(string matchMode, string value)
+        => _events.BuildFilterExpression(DayEvents.AsQueryable(), Meta.Filter("at", matchMode, value))
+            .Select(e => e.At)
+            .ToArray();
+
+    private DateOnly[] Days(string matchMode, string value)
+        => _events.BuildFilterExpression(DayEvents.AsQueryable(), Meta.Filter("day", matchMode, value))
+            .Select(e => e.Day)
+            .ToArray();
+
+    [Fact]
+    public void DateIs_on_DateTimeOffset_matches_the_utc_calendar_day()
+        => Assert.Equal(
+            [new DateTimeOffset(2026, 3, 5, 0, 30, 0, TimeSpan.Zero), new DateTimeOffset(2026, 3, 5, 23, 30, 0, TimeSpan.Zero)],
+            Moments("dateIs", "2026-03-05"));
+
+    [Fact]
+    public void DateBefore_on_DateTimeOffset_is_before_the_utc_calendar_day()
+        => Assert.Equal([new DateTimeOffset(2026, 3, 4, 23, 0, 0, TimeSpan.Zero)], Moments("dateBefore", "2026-03-05"));
+
+    [Fact]
+    public void DateAfter_on_DateTimeOffset_is_after_the_utc_calendar_day()
+        => Assert.Equal([new DateTimeOffset(2026, 3, 6, 1, 0, 0, TimeSpan.Zero)], Moments("dateAfter", "2026-03-05"));
+
+    [Fact]
+    public void DateIs_on_DateTimeOffset_treats_an_unspecified_DateTime_as_utc()
+        => Assert.Equal(
+            [new DateTimeOffset(2026, 3, 5, 0, 30, 0, TimeSpan.Zero), new DateTimeOffset(2026, 3, 5, 23, 30, 0, TimeSpan.Zero)],
+            _events.BuildFilterExpression(DayEvents.AsQueryable(), Meta.Filter("at", "dateIs", new DateTime(2026, 3, 5)))
+                .Select(e => e.At)
+                .ToArray());
+
+    [Fact]
+    public void DateIs_on_DateTimeOffset_keeps_an_explicit_offset()
+        => Assert.Equal(
+            [new DateTimeOffset(2026, 3, 4, 23, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 3, 5, 0, 30, 0, TimeSpan.Zero)],
+            Moments("dateIs", "2026-03-05T12:00:00+02:00"));
+
+    [Fact]
+    public void DateIs_on_DateTimeOffset_rejects_a_day_starting_before_MinValue()
+        => Assert.Throws<InvalidFilterValueException>(() => Moments("dateIs", "0001-01-01T06:00:00+05:00"));
+
+    [Fact]
+    public void DateIs_on_DateOnly_matches_the_day()
+        => Assert.Equal([new DateOnly(2026, 3, 5), new DateOnly(2026, 3, 5)], Days("dateIs", "2026-03-05"));
+
+    [Fact]
+    public void DateBefore_on_DateOnly_is_before_the_day()
+        => Assert.Equal([new DateOnly(2026, 3, 4)], Days("dateBefore", "2026-03-05"));
+
+    [Fact]
+    public void DateAfter_on_DateOnly_is_after_the_day()
+        => Assert.Equal([new DateOnly(2026, 3, 6)], Days("dateAfter", "2026-03-05"));
 }

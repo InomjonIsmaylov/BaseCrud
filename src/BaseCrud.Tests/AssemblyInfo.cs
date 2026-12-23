@@ -1,2 +1,2 @@
-// BaseCrud keeps custom filters and options in static registries that are not thread-safe.
+// The filter registry is thread-safe, but BaseCrudEntry.Options is a last-writer-wins static shared by all tests.
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
