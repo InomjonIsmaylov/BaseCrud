@@ -7,9 +7,11 @@
   the public `ExpressionBuilderHelper.And` helper was fixed too.
 - Fixed: global search (`globalFilter` with an `IGlobalFilterExpression<TEntity>`) was never applied
   because of a broken type lookup. It now uses the `IGlobalFilterExpression<TEntity, TKey>` for the
-  service's entity, found in the entity's assembly (one per entity).
+  service's entity, found in the entity's assembly (one non-abstract class with a parameterless
+  constructor per entity). Existing global filter classes now take effect.
 - **Security fix:** `DeactivateByIdAsync` ignored its `customAction`, so a tenant/owner scope did not
-  protect deactivation. A row outside the scope now returns `404 Not Found` and is not changed.
+  protect deactivation. A row outside the scope (active or not) now returns `404 Not Found` and is
+  not changed.
 - Fixed: starting a second host in the same process (e.g. several `WebApplicationFactory` instances
   in integration tests) threw `ArgumentException` while registering custom filters. An assembly
   that was already scanned is now skipped. Two `IFilterExpression<T>` classes for the same entity

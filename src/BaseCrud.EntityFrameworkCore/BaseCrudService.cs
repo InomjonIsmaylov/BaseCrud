@@ -466,16 +466,12 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         Func<CrudActionContext<TEntity, TKey, TUserKey>, ValueTask<IQueryable<TEntity>>>? customAction = null,
         CancellationToken cancellationToken = default)
     {
-        ServiceResult validationResult = await CheckUpdateValidityAsync(id, cancellationToken);
-
-        if (!validationResult.IsSuccess)
-            return validationResult;
-
+        // Scope first, over inactive rows too, so rows outside the scope are indistinguishable from missing ones.
         if (customAction != null)
         {
             IQueryable<TEntity> scoped = await customAction(
                 new CrudActionContext<TEntity, TKey, TUserKey>(
-                    QueryableOfUntrackedActive,
+                    Set.AsNoTracking(),
                     userProfile,
                     DataTableMetaData: null,
                     cancellationToken
@@ -485,6 +481,11 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
             if (!await scoped.AnyAsync(e => e.Id.Equals(id), cancellationToken))
                 return NotFound(new NotFoundServiceError());
         }
+
+        ServiceResult validationResult = await CheckUpdateValidityAsync(id, cancellationToken);
+
+        if (!validationResult.IsSuccess)
+            return validationResult;
 
         TEntity? entity = await Set.FindAsync([id], cancellationToken);
 

@@ -222,7 +222,8 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
     private static readonly Lazy<IGlobalFilterExpression<TEntity, TKey>?> GlobalFilterExpression = new(() =>
     {
         Type? globalFilter = typeof(TEntity).Assembly
-            .GetTypeAssignableFromInterface(typeof(IGlobalFilterExpression<TEntity, TKey>));
+            .GetTypesAssignableFromInterface(typeof(IGlobalFilterExpression<TEntity, TKey>))
+            .FirstOrDefault(t => !t.IsAbstract);
 
         return globalFilter is null
             ? null

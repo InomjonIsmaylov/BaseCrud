@@ -36,6 +36,18 @@ public sealed class ServiceScopingTests : IDisposable
     }
 
     [Fact]
+    public async Task Deactivate_of_deactivated_row_outside_scope_returns_not_found()
+    {
+        int id = IdOf("alpha");
+        Assert.True((await _db.Service.DeactivateByIdAsync(id, null)).IsSuccess);
+
+        var result = await _db.Service.DeactivateByIdAsync(id, null,
+            customAction: ctx => ValueTask.FromResult(ctx.Queryable.Where(t => t.LanguageId == 1)));
+
+        Assert.Equal(404, result.StatusCode);
+    }
+
+    [Fact]
     public async Task Deactivate_inside_custom_action_scope_succeeds()
     {
         int id = IdOf("beta");
