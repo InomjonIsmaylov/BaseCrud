@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Text.Json;
 using BaseCrud.Expressions;
 using BaseCrud.PrimeNg;
@@ -37,6 +38,28 @@ public sealed class GetAllFilterValueTests : IDisposable
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
 
         return result.Result!.Items.Select(t => t.Key).ToArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Multiple_property_filters_are_combined(string deserializer)
+    {
+        Assert.Equal(["abc"],
+            await KeysAsync(deserializer,
+                """ "languageId": { "value": 2, "matchMode": "equals" }, "key": { "value": "b", "matchMode": "contains" } """));
+    }
+
+    [Fact]
+    public void And_combines_predicates_with_different_parameters()
+    {
+        Expression<Func<string, bool>> longer = s => s.Length > 1;
+        Expression<Func<string, bool>> startsWithA = t => t.StartsWith('a');
+
+        Func<string, bool> combined = longer.And(startsWithA).Compile();
+
+        Assert.True(combined("ab"));
+        Assert.False(combined("a"));
+        Assert.False(combined("bb"));
     }
 
     [Theory]

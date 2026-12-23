@@ -9,11 +9,15 @@ public static class ExpressionBuilderHelper
         IQueryable<TEntity> queryable,
         IDataTableMetaData dataTableMeta)
     {
-        queryable = HandlePropertyBasedFiltering(expressionBuilder, queryable, dataTableMeta.FilterExpressionMetaData);
+        foreach (FilterExpressionMetaData filter in dataTableMeta.FilterExpressionMetaData)
+            queryable = queryable.Where(
+                expressionBuilder.BuildFilterExpression(filter.PropertyName, filter.Constraint, filter.Value));
 
-        queryable = HandleRuleBasedFiltering(expressionBuilder, queryable, dataTableMeta.Rules);
+        foreach (string rule in dataTableMeta.Rules)
+            queryable = queryable.Where(expressionBuilder.BuildRuleExpression(rule));
 
-        queryable = HandleRuleFilterBasedFiltering(expressionBuilder, queryable, dataTableMeta.RuleFilters);
+        foreach ((string ruleName, object filterValue) in dataTableMeta.RuleFilters)
+            queryable = queryable.Where(expressionBuilder.BuildRuleFilterExpression(ruleName, filterValue));
 
         return queryable;
     }
@@ -59,91 +63,16 @@ public static class ExpressionBuilderHelper
     {
         ParameterExpression parameter = Expression.Parameter(typeof(TEntity), "e");
 
-        return Expression.Lambda<Func<TEntity, bool>>(Expression.AndAlso(left.Body, right.Body), parameter);
+        Expression body = Expression.AndAlso(
+            new ParameterReplacer(left.Parameters[0], parameter).Visit(left.Body),
+            new ParameterReplacer(right.Parameters[0], parameter).Visit(right.Body));
+
+        return Expression.Lambda<Func<TEntity, bool>>(body, parameter);
     }
 
-    private static IQueryable<TEntity> HandlePropertyBasedFiltering<TEntity>(
-        ExpressionBuilder<TEntity> expressionBuilder,
-        IQueryable<TEntity> queryable,
-        IEnumerable<FilterExpressionMetaData> filterExpressionMetaData)
+    private sealed class ParameterReplacer(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
     {
-        FilterExpressionMetaData[] filterExpressionArgs =
-            filterExpressionMetaData as FilterExpressionMetaData[] ?? filterExpressionMetaData.ToArray();
-
-        if (filterExpressionArgs.Length <= 0)
-            return queryable;
-
-        FilterExpressionMetaData first = filterExpressionArgs.First();
-
-        Expression<Func<TEntity, bool>> resultExpression =
-            expressionBuilder.BuildFilterExpression(first.PropertyName, first.Constraint, first.Value);
-
-        Expression<Func<TEntity, bool>> predicate = filterExpressionArgs.Skip(1)
-            .Aggregate(
-                resultExpression, (current, filter) =>
-                    current.And(
-                        expressionBuilder.BuildFilterExpression(filter.PropertyName, filter.Constraint, filter.Value)
-                    )
-            );
-
-        queryable = queryable.Where(predicate);
-
-        return queryable;
-    }
-    
-    private static IQueryable<TEntity> HandleRuleBasedFiltering<TEntity>(
-        ExpressionBuilder<TEntity> expressionBuilder,
-        IQueryable<TEntity> queryable,
-        IEnumerable<string> rules)
-    {
-        string[] ruleArray = rules as string[] ?? rules.ToArray();
-
-        if (ruleArray.Length == 0)
-            return queryable;
-
-        string first = ruleArray[0];
-
-        Expression<Func<TEntity, bool>> resultExpression =
-            expressionBuilder.BuildRuleExpression(first);
-
-        Expression<Func<TEntity, bool>> predicate = ruleArray.Skip(1)
-            .Aggregate(
-                resultExpression, (current, rule) =>
-                    current.And(
-                        expressionBuilder.BuildRuleExpression(rule)
-                    )
-            );
-
-        queryable = queryable.Where(predicate);
-
-        return queryable;
-    }
-
-    private static IQueryable<TEntity> HandleRuleFilterBasedFiltering<TEntity>(
-        ExpressionBuilder<TEntity> expressionBuilder,
-        IQueryable<TEntity> queryable,
-        IEnumerable<(string, object)> ruleFilters)
-    {
-        (string, object)[] ruleFilterArray = ruleFilters as (string, object)[] ?? ruleFilters.ToArray();
-
-        if (ruleFilterArray.Length == 0)
-            return queryable;
-
-        (string ruleName, object filterValue) = ruleFilterArray[0];
-
-        Expression<Func<TEntity, bool>> resultExpression =
-            expressionBuilder.BuildRuleFilterExpression(ruleName, filterValue);
-
-        Expression<Func<TEntity, bool>> predicate = ruleFilterArray.Skip(1)
-            .Aggregate(
-                resultExpression, (current, kvp) =>
-                    current.And(
-                        expressionBuilder.BuildRuleFilterExpression(kvp.Item1, kvp.Item2)
-                    )
-            );
-
-        queryable = queryable.Where(predicate);
-
-        return queryable;
+        protected override Expression VisitParameter(ParameterExpression node)
+            => node == from ? to : base.VisitParameter(node);
     }
 }
