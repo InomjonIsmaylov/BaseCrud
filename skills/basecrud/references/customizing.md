@@ -172,13 +172,13 @@ public sealed class PriceRange
 
 - **`ForProperty`** — replaces the default comparison for one property + `ExpressionConstraintsEnum` (e.g. `Equals`, `DateIs`). Custom filters registered only for `Equals` do **not** apply to `dateIs` / `dateIsNot` / `dateBefore` / `dateAfter`; register those constraints explicitly if needed.
 - **`AddRule(name, predicate)`** — value-less rule; frontend sends `{ "<name>": { "value": null, "matchMode": "rule" } }`.
-- **`AddRule<TValue>(name, predicate)`** — rule with a value (`TValue : new()`); `TValue` must have a **public parameterless constructor**. The frontend sends `{ "<name>": { "value": <TValue as JSON>, "matchMode": "rule" } }`. JSON property names on the value object are **case-insensitive** (`from` / `From`).
+- **`AddRule<TValue>(name, predicate)`** — rule with a value (`TValue : new()`); `TValue` must have a **public parameterless constructor**. The frontend sends `{ "<name>": { "value": <TValue as JSON>, "matchMode": "rule" } }`. JSON property names on the value object are **case-insensitive** (`from` / `From`). Missing properties deserialize as **default** — document the full shape for agents. **Enum-typed properties on `TValue`** must be sent as JSON numbers (object deserialization uses `JsonSerializerDefaults.Web` without string-enum conversion).
 
 Rule names are **case-sensitive** and are the contract with the frontend — keep the comment listing them up to date.
 
 Unknown rule name, or **value/no-value mismatch** (value sent to a value-less rule or `null` sent to `AddRule<TValue>`) → `400` `validation.datatable.invalid-rule`. A registered rule whose value **cannot be converted** to the rule type → `400` `validation.datatable.invalid-filter-value`.
 
-Before shipping a rule with an object value, verify it deserializes with the project’s JSON setup by calling `GetAllAsync` in a test.
+Before shipping a rule with an object value, verify it deserializes with the project’s JSON setup by calling `GetAllAsync` in a test (see `Rule_with_object_value_is_applied` in `GetAllFilterValueTests`).
 
 ---
 

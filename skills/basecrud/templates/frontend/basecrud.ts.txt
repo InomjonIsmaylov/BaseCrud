@@ -158,6 +158,11 @@ export function rule(value: unknown = null): FilterMetadata {
 /** Extracts BaseCrud errors from an Angular HttpErrorResponse (or anything with an `error` body). */
 export function baseCrudErrors(error: unknown): ServiceError[] {
   const err = error as { error?: unknown; status?: number; message?: string } | null;
+
+  if (err?.status === 0) {
+    return [{ errorKey: 'client.network-error', errorMessage: 'Network error. Check your connection.' }];
+  }
+
   const body = err?.error;
 
   if (Array.isArray(body)) {
@@ -178,10 +183,6 @@ export function baseCrudErrors(error: unknown): ServiceError[] {
 
   if (typeof body === 'string' && body.length > 0) {
     return [{ errorKey: err?.status ? `http.${err.status}` : 'client.unknown', errorMessage: body }];
-  }
-
-  if (err?.status === 0) {
-    return [{ errorKey: 'client.network-error', errorMessage: 'Network error. Check your connection.' }];
   }
 
   return [

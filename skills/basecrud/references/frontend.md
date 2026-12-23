@@ -91,25 +91,24 @@ PrimeNG mode strings map through `PrimeNgExtensions.TryConvertToConstraintsEnum`
 
 ### Unsupported PrimeNG modes in the adapter
 
-`toBaseCrudMeta` **drops** column filters whose `matchMode` is `notContains`, `between`, or outside `BASECRUD_COLUMN_MATCH_MODES`, logs a **`console.warn`**, and does **not** send them (avoids a silent wrong result and avoids a predictable `400`). Restrict UI options so users cannot pick unsupported modes:
+`toBaseCrudMeta` **drops** column filters whose `matchMode` is `notContains`, `between`, or outside `BASECRUD_COLUMN_MATCH_MODES`, logs a **`console.warn`**, and does **not** send them. The user then sees **unfiltered rows for that column** (other filters still apply) with only a devtools warning — not a `400`. Restrict **`[matchModeOptions]`** so unsupported modes cannot be chosen, and/or show a UI message when you detect a dropped mode in development builds.
 
 ```html
+<!-- In your component template; [matchModeOptions] must be a component field (templates cannot import module constants). -->
 <p-columnFilter
   type="numeric"
   field="price"
   matchMode="gte"
-  [matchModeOptions]="priceMatchModes"
-  [showMenu]="false" />
+  [matchModeOptions]="priceMatchModes" />
 ```
 
 ```ts
-import { BASECRUD_COLUMN_MATCH_MODES } from './basecrud';
-
-const priceMatchModes = [
+// products-table.component.ts — include only modes listed in BASECRUD_COLUMN_MATCH_MODES (basecrud.ts).
+readonly priceMatchModes = [
   { label: '≥', value: 'gte' },
   { label: '≤', value: 'lte' },
   { label: '=', value: 'equals' },
-].filter((o) => BASECRUD_COLUMN_MATCH_MODES.includes(o.value as (typeof BASECRUD_COLUMN_MATCH_MODES)[number]));
+];
 ```
 
 ### Value conversion
@@ -131,6 +130,8 @@ public sealed class PriceRange
 ```
 
 `AddRule<TFilterValue>` requires `TFilterValue : new()` — a **public parameterless constructor** on the value type (see `references/customizing.md`).
+
+Send **every** property the rule logic needs. Omitted JSON properties deserialize as **default** (`0`, `false`, `null`) — e.g. `{ "from": 10 }` leaves `to` at `0`, which often matches nothing. **Enum properties inside the object value** must be JSON **numbers**; string enum names are rejected (`FilterValueConverter` uses `JsonSerializer.Deserialize` with `JsonSerializerDefaults.Web` and no `JsonStringEnumConverter`). Top-level scalar filters on entity enums still accept names via separate coercion.
 
 ### Datatable validation errors (`400`)
 
@@ -213,7 +214,7 @@ Copy `templates/frontend/basecrud.ts.txt` into the Angular project as `basecrud.
 
 **In-flight requests:** use `switchMap` (or otherwise cancel the previous HTTP call) so a slower older page cannot overwrite a newer one — see `lazy-table.component.ts.txt`.
 
-**Reset page on toggles:** when a side filter forces `first: 0`, also bind **`[first]`** on `p-table` and/or call **`table.reset()`** so the paginator UI matches.
+**Reset page on toggles:** when a side filter forces `first: 0`, bind **`[first]`** on `p-table` so the paginator UI matches. Do **not** call `Table.reset()` for that — it clears sort/filters and triggers `onLazyLoad` with cleared state.
 
 **Example component:** `templates/frontend/lazy-table.component.ts.txt` + `lazy-table.component.html.txt` — rename `.txt` to `.ts` / `.html`, fix `templateUrl`, wire your API base URL.
 
