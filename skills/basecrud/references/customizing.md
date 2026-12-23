@@ -77,11 +77,17 @@ public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
 Per-call scoping example:
 
 ```csharp
+static ValueTask<IQueryable<Order>> OwnerScope(
+    CrudActionContext<Order, Guid, int> ctx) =>
+    ValueTask.FromResult(
+        ctx.UserProfile?.UserName is { Length: > 0 } owner
+            ? ctx.Queryable.Where(o => o.CreatedBy == owner)
+            : ctx.Queryable.Where(o => false));
+
 ServiceResult<QueryResult<OrderDto>> result = await service.GetAllAsync(
     meta,
     user,
-    customAction: ctx => ValueTask.FromResult(
-        ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName)));
+    customAction: OwnerScope);
 ```
 
 `CrudActionContext<TEntity, TKey, TUserKey>` exposes:
@@ -114,7 +120,10 @@ static async ValueTask<IQueryable<Product>> ProductScope(
     IQueryable<Product> query = callerAction != null
         ? await callerAction(ctx)
         : ctx.Queryable;
-    return query.Where(p => p.CreatedBy == ctx.UserProfile!.UserName);
+
+    return ctx.UserProfile?.UserName is { Length: > 0 } owner
+        ? query.Where(p => p.CreatedBy == owner)
+        : query.Where(p => false);
 }
 
 public override Task<ServiceResult<QueryResult<ProductDto>>> GetAllAsync(
@@ -153,6 +162,7 @@ public sealed class ProductFilters : IFilterExpression<Product>
             .AddRule<PriceRange>("priceBetween", (p, range) => p.Price >= range.From && p.Price <= range.To);
 }
 
+// Public parameterless ctor required for AddRule<TFilterValue> (where TFilterValue : new()).
 public sealed class PriceRange
 {
     public decimal From { get; set; }
@@ -162,7 +172,7 @@ public sealed class PriceRange
 
 - **`ForProperty`** — replaces the default comparison for one property + `ExpressionConstraintsEnum` (e.g. `Equals`, `DateIs`). Custom filters registered only for `Equals` do **not** apply to `dateIs` / `dateIsNot` / `dateBefore` / `dateAfter`; register those constraints explicitly if needed.
 - **`AddRule(name, predicate)`** — value-less rule; frontend sends `{ "<name>": { "value": null, "matchMode": "rule" } }`.
-- **`AddRule<TValue>(name, predicate)`** — rule with a value (`TValue : new()`); frontend sends `{ "<name>": { "value": <TValue as JSON>, "matchMode": "rule" } }`.
+- **`AddRule<TValue>(name, predicate)`** — rule with a value (`TValue : new()`); `TValue` must have a **public parameterless constructor**. The frontend sends `{ "<name>": { "value": <TValue as JSON>, "matchMode": "rule" } }`. JSON property names on the value object are **case-insensitive** (`from` / `From`).
 
 Rule names are **case-sensitive** and are the contract with the frontend — keep the comment listing them up to date.
 
@@ -236,7 +246,9 @@ public override async Task<ServiceResult<ProductDetailsDto>> InsertAsync(
 static ValueTask<IQueryable<Order>> OwnerScope(
     CrudActionContext<Order, Guid, int> ctx) =>
     ValueTask.FromResult(
-        ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName));
+        ctx.UserProfile?.UserName is { Length: > 0 } owner
+            ? ctx.Queryable.Where(o => o.CreatedBy == owner)
+            : ctx.Queryable.Where(o => false));
 
 [HttpPatch("{id}")]
 public async Task<IActionResult> Patch(

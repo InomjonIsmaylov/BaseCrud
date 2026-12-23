@@ -1,13 +1,22 @@
+<!-- PrimeNG 18+: #header / #body / #filter. PrimeNG 17 and older: pTemplate="header" / "body" / "filter". -->
 <label>
   <p-checkbox [(ngModel)]="onlyInStock" [binary]="true" (onChange)="toggleInStock()" />
   Only in stock
 </label>
 
-@for (error of errors(); track error.errorKey) {
+<input
+  pInputText
+  type="search"
+  placeholder="Global search"
+  class="global-search"
+  (input)="dt.filterGlobal($any($event.target).value, 'contains')" />
+
+@for (error of errors(); track $index) {
   <p class="error">{{ error.errorKey }}</p>
 }
 
 <p-table
+  #dt
   [value]="items()"
   [lazy]="true"
   (onLazyLoad)="load($event)"
@@ -15,6 +24,7 @@
   [loading]="loading()"
   [paginator]="true"
   [rows]="10"
+  [first]="first()"
   filterDisplay="row"
   dataKey="id">
   <ng-template #header>
@@ -25,7 +35,7 @@
     </tr>
     <tr>
       <th><p-columnFilter type="text" field="name" matchMode="contains" [showMenu]="false" /></th>
-      <th><p-columnFilter type="numeric" field="price" matchMode="greaterThanOrEqual" [showMenu]="false" /></th>
+      <th><p-columnFilter type="numeric" field="price" matchMode="gte" [showMenu]="false" /></th>
       <th>
         <p-columnFilter field="status" matchMode="in" [showMenu]="false">
           <ng-template #filter let-value let-filter="filterCallback">

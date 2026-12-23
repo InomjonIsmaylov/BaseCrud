@@ -44,11 +44,11 @@ Example payload (rules and property names must match the entity’s filter class
   "sortOrder": 1,
   "globalFilter": "acme",
   "filters": {
-    "age": { "value": 18, "matchMode": "greaterThanOrEqual" },
+    "age": { "value": 18, "matchMode": "gte" },
     "status": { "value": [0, 1], "matchMode": "in" },
     "name": { "value": "phone", "matchMode": "contains" },
     "onlyMine": { "value": null, "matchMode": "rule" },
-    "overdueDays": { "value": { "min": 30 }, "matchMode": "rule" }
+    "priceBetween": { "value": { "from": 10, "to": 50 }, "matchMode": "rule" }
   }
 }
 ```
@@ -66,8 +66,8 @@ Field rules:
 
 ### Keys
 
-- **Entity property** — must exist on the **entity**, not only on the list DTO. Names are case-insensitive.
-- **Named rule** — key is the rule name registered with `AddRule` / `AddRule<T>`; **`matchMode` must be `"rule"`**.
+- **Entity property** — must exist on the **entity**, not only on the list DTO. Property names are **case-insensitive** on the server.
+- **Named rule** — key is the rule name registered with `AddRule` / `AddRule<T>`; **`matchMode` must be `"rule"`**. Rule names are **case-sensitive** (`CustomFilterExpressionsHandler.GetRule` uses the dictionary key verbatim).
 
 ### One constraint per key
 
@@ -80,19 +80,57 @@ BaseCrud accepts **one** `FilterMetadata` object per filter key. Send **one acti
 | `equals`, `notEquals` (also `is`, `isNot`) | any | scalar |
 | `contains`, `startsWith`, `endsWith` | string | string |
 | `lessThan`, `lessThanOrEqual`, `greaterThan`, `greaterThanOrEqual` | number, date | scalar |
+| `lt`, `lte`, `gt`, `gte` | number, date | scalar (PrimeNG short aliases; since **10.2.0**) |
 | `in`, `notIn` | any | JSON array |
 | `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter` | date | **`yyyy-MM-dd`** (whole calendar day; `dateIsNot` also matches **`null`** dates) |
 | `before`, `after` (legacy) | date | ISO-8601 instant string (exact point in time) |
-| `rule` | — (key is rule name) | `null` for value-less rules, or the JSON shape the rule expects |
+| `rule` | — (key is rule name) | `null` for value-less rules, or a JSON object/scalar the rule expects |
 | omitted / `null` `matchMode` | any | treated as **`equals`** on the server |
 
-PrimeNG mode strings map through `PrimeNgExtensions.TryConvertToConstraintsEnum` in the BaseCrud package. An **unrecognized** `matchMode` string (not in the table and not `rule`) → **`400`** `validation.datatable.invalid-match-mode`.
+PrimeNG mode strings map through `PrimeNgExtensions.TryConvertToConstraintsEnum`. There is **no** server mapping for PrimeNG’s **`notContains`** or **`between`** (verified: no `NotContains` / `Between` in `PrimeNgExtensions`). Any other unrecognized `matchMode` → **`400`** `validation.datatable.invalid-match-mode`.
+
+### Unsupported PrimeNG modes in the adapter
+
+`toBaseCrudMeta` **drops** column filters whose `matchMode` is `notContains`, `between`, or outside `BASECRUD_COLUMN_MATCH_MODES`, logs a **`console.warn`**, and does **not** send them (avoids a silent wrong result and avoids a predictable `400`). Restrict UI options so users cannot pick unsupported modes:
+
+```html
+<p-columnFilter
+  type="numeric"
+  field="price"
+  matchMode="gte"
+  [matchModeOptions]="priceMatchModes"
+  [showMenu]="false" />
+```
+
+```ts
+import { BASECRUD_COLUMN_MATCH_MODES } from './basecrud';
+
+const priceMatchModes = [
+  { label: '≥', value: 'gte' },
+  { label: '≤', value: 'lte' },
+  { label: '=', value: 'equals' },
+].filter((o) => BASECRUD_COLUMN_MATCH_MODES.includes(o.value as (typeof BASECRUD_COLUMN_MATCH_MODES)[number]));
+```
 
 ### Value conversion
 
 The server coerces JSON values to the property type: numbers, numeric strings, ISO date strings, GUID strings, enum **numbers or names**, booleans, arrays for `in` / `notIn`. If coercion fails or the mode does not apply to the type → **`400`** `validation.datatable.invalid-filter-value`.
 
 **Dates:** for `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter`, send the user’s **local calendar day** as `yyyy-MM-dd`. `JSON.stringify(new Date())` uses UTC and can shift the day; use the `toBaseCrudMeta` adapter (or the same `toLocalDay` logic) when PrimeNG gives you a `Date`.
+
+**Object-valued rules (since 10.2.0):** typed rules deserialize from JSON objects (property names case-insensitive; STJ, `PrimeTableMetaConverter`, Newtonsoft). Example backend:
+
+```csharp
+.AddRule<PriceRange>("priceBetween", (p, range) => p.Price >= range.From && p.Price <= range.To);
+
+public sealed class PriceRange
+{
+    public decimal From { get; set; }
+    public decimal To { get; set; }
+}
+```
+
+`AddRule<TFilterValue>` requires `TFilterValue : new()` — a **public parameterless constructor** on the value type (see `references/customizing.md`).
 
 ### Datatable validation errors (`400`)
 
@@ -132,11 +170,11 @@ Full list: `references/errors-troubleshooting.md` (keys verified in `ErrorKeys.V
 "onlyMine": { "value": null, "matchMode": "rule" }
 ```
 
-Backend must register `AddRule("onlyMine", …)` (or `inStock`, etc.).
+Backend must register `AddRule("onlyMine", …)` (or `inStock`, etc.) — name must match **exactly**.
 
-**Numeric or date range**
+**Numeric or date range (object rule)**
 
-One key holds only **one** constraint. For ranges, ask the backend for a rule, e.g. `priceBetween`:
+One column key can hold only **one** constraint. Use a backend rule:
 
 ```json
 "priceBetween": { "value": { "from": 10, "to": 50 }, "matchMode": "rule" }
@@ -154,18 +192,36 @@ Copy `templates/frontend/basecrud.ts.txt` into the Angular project as `basecrud.
 
 | Export | Role |
 |---|---|
-| `toBaseCrudMeta(event, extraFilters?)` | Maps `TableLazyLoadEvent` → `PrimeTableMetaData` for `HttpClient.post`. Merges `extraFilters` (e.g. toggles) after column filters. Drops extra menu constraints and non-first multi-sort columns. Formats `date*` modes to `yyyy-MM-dd`. Skips PrimeNG’s `global` filter entry; use `globalFilter` on the event or set `globalFilter` on the returned object. |
-| `rule(value?)` | Builds `{ matchMode: 'rule', value }`; default `value` is `null` for value-less rules. |
-| `baseCrudErrors(error)` | Parses failed `HttpClient` responses into `ServiceError[]`. |
+| `toBaseCrudMeta(event, extraFilters?)` | Maps `TableLazyLoadEvent` → `PrimeTableMetaData`. Merges `extraFilters` after column filters. Drops unsupported/unknown column modes with `console.warn`. Formats `date*` modes to `yyyy-MM-dd`. Skips PrimeNG’s `global` filter entry in `event.filters`; set `globalFilter` on the returned meta when needed. |
+| `BASECRUD_COLUMN_MATCH_MODES` | Allow-list for `[matchModeOptions]`. |
+| `rule(value?)` | `{ matchMode: 'rule', value }`; default `value` is `null` for value-less rules. |
+| `baseCrudErrors(error)` | Parses `ServiceError[]`; otherwise returns a single generic entry (`http.*`, `client.network-error`, `client.unknown`) so the UI always has something to show. |
 
-**Table layout:** use **`filterDisplay="row"`** so each column contributes at most one constraint — what BaseCrud supports. Filter menu mode with multiple constraints per field: only the **first non-empty** constraint is kept.
+**Table layout:** use **`filterDisplay="row"`** so each column contributes at most one constraint. Menu mode with multiple constraints: only the **first non-empty** constraint is kept.
+
+**Global search:** only works when the backend has `IGlobalFilterExpression`. Wire a search box to the table ref (lazy load must run so `globalFilter` reaches the POST body):
+
+```html
+<p-table #dt [lazy]="true" (onLazyLoad)="load($event)" …>
+```
+
+```html
+<input type="search" (input)="dt.filterGlobal($any($event.target).value, 'contains')" />
+```
+
+`filterGlobal` triggers `onLazyLoad`; ensure `toBaseCrudMeta` receives `event.globalFilter` (or copy from the table state into the meta you POST).
+
+**In-flight requests:** use `switchMap` (or otherwise cancel the previous HTTP call) so a slower older page cannot overwrite a newer one — see `lazy-table.component.ts.txt`.
+
+**Reset page on toggles:** when a side filter forces `first: 0`, also bind **`[first]`** on `p-table` and/or call **`table.reset()`** so the paginator UI matches.
 
 **Example component:** `templates/frontend/lazy-table.component.ts.txt` + `lazy-table.component.html.txt` — rename `.txt` to `.ts` / `.html`, fix `templateUrl`, wire your API base URL.
 
 - **Angular 17+** — uses `@for` control flow and standalone components.
-- **PrimeNG 17–18+** — table templates use `#header` / `#body`; on older PrimeNG use `pTemplate="header"` / `pTemplate="body"` and `pTemplate="filter"` on the column filter template instead of `#filter`.
+- **PrimeNG 18+** — table/column-filter templates use **`#header`**, **`#body`**, **`#filter`** (new template refs).
+- **PrimeNG 17 and older** — use **`pTemplate="header"`**, **`pTemplate="body"`**, **`pTemplate="filter"`** instead of the `#…` refs.
 
-`TableLazyLoadEvent` is imported from `primeng/table`. Types were checked against PrimeNG’s public API names for 17+; this repo does not run an Angular build — verify in your app after copying.
+Types were checked against PrimeNG’s public API names; this repo does not run an Angular build — verify in your app after copying.
 
 ## Errors in the UI
 
@@ -181,10 +237,12 @@ Failed API responses (except bare **`401`** / **`403`** from auth middleware) us
 ]
 ```
 
-Sometimes a single object is returned; `baseCrudErrors` handles both.
+`baseCrudErrors` also handles a single `ServiceError`, ASP.NET **ProblemDetails** (`title` / `detail`), plain text bodies, and network failures.
 
 - **Translate by `errorKey`** for stable copy; show `errorMessage` as fallback.
-- Suggested user-facing messages for datatable keys:
+- When repeating errors in a list, **`track` by `$index`** (or `errorKey` + `$index`) if keys can repeat.
+
+Suggested user-facing messages for datatable keys:
 
 | `errorKey` | Suggested message |
 |---|---|
@@ -196,12 +254,12 @@ Sometimes a single object is returned; `baseCrudErrors` handles both.
 | `validation.datatable.first-number-below-one` | Invalid page offset. |
 | `validation.datatable.rows-number-below-one` | Page size must be at least 1. |
 
-On **`500`**, show a generic failure message and log `errorMessage` / correlation id; do not expose stack details.
+On **`500`**, show a generic failure message (`client.unknown` / `http.500` from `baseCrudErrors`) and log details server-side; do not expose stack traces.
 
 ## Coordinating with backend agents
 
-- Use only **entity property names** and **registered rule names** from the backend filter class (`IFilterExpression<TEntity>`, `AddRule` — see `references/customizing.md`).
-- Need a new filter shape (range, “only mine”, computed flag) → request a **named rule** with: rule name, value type (or value-less), and meaning. Do not encode business logic in ad-hoc string `value`s.
+- Use only **entity property names** (case-insensitive) and **registered rule names** (case-sensitive) from the backend filter class (`IFilterExpression<TEntity>`, `AddRule` — see `references/customizing.md`).
+- Need a new filter shape (range, “only mine”, computed flag) → request a **named rule** with: exact rule name, value type (or value-less), and JSON shape. For object values, the backend uses `AddRule<T>` with a type that has a parameterless constructor.
 - Before shipping **global search**, confirm `IGlobalFilterExpression` exists for the entity (fixed in **10.2.0**).
 - Align **PATCH** content type and forbidden `/id` paths with backend Newtonsoft JSON Patch setup.
 
@@ -211,3 +269,5 @@ On **`500`**, show a generic failure message and log `errorMessage` / correlatio
 2. Clear a column filter → request omits that key or sends `null` value → row set widens.
 3. Invalid column name → `400` and `validation.datatable.invalid-filter-field` in the UI via `baseCrudErrors`.
 4. Authenticated vs anonymous → `401` without token when the API uses the stock `[Authorize]` / `RequireAuthorization()` templates.
+5. Numeric column with PrimeNG `gte` → `200` (alias mapped since 10.2.0).
+6. `priceBetween` object rule → `200` when `AddRule<PriceRange>` is registered.

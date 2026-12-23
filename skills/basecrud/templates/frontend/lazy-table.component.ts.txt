@@ -1,10 +1,11 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ViewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { TableLazyLoadEvent, TableModule } from 'primeng/table';
+import { Table, TableLazyLoadEvent, TableModule } from 'primeng/table';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { CheckboxModule } from 'primeng/checkbox';
 import { InputTextModule } from 'primeng/inputtext';
+import { catchError, of, Subject, switchMap } from 'rxjs';
 import { FilterMetadata, QueryResult, ServiceError, baseCrudErrors, rule, toBaseCrudMeta } from './basecrud';
 
 export interface ProductDto {
@@ -22,12 +23,16 @@ export interface ProductDto {
 })
 export class ProductsTableComponent {
   private readonly http = inject(HttpClient);
+  private readonly loadRequest$ = new Subject<TableLazyLoadEvent>();
   private lastEvent: TableLazyLoadEvent = { first: 0, rows: 10 };
+
+  @ViewChild('dt') table?: Table;
 
   readonly items = signal<ProductDto[]>([]);
   readonly total = signal(0);
   readonly loading = signal(false);
   readonly errors = signal<ServiceError[]>([]);
+  readonly first = signal(0);
 
   onlyInStock = false;
 
@@ -37,28 +42,40 @@ export class ProductsTableComponent {
     { label: 'Archived', value: 2 },
   ];
 
-  load(event: TableLazyLoadEvent): void {
-    this.lastEvent = event;
-    this.loading.set(true);
+  constructor() {
+    this.loadRequest$
+      .pipe(
+        switchMap((event) => {
+          this.lastEvent = event;
+          this.first.set(event.first ?? 0);
+          this.loading.set(true);
 
-    // "inStock" must be registered on the backend with AddRule("inStock", ...).
-    const extra: Record<string, FilterMetadata> = this.onlyInStock ? { inStock: rule() } : {};
+          const extra: Record<string, FilterMetadata> = this.onlyInStock ? { inStock: rule() } : {};
 
-    this.http.post<QueryResult<ProductDto>>('/api/Products/query', toBaseCrudMeta(event, extra)).subscribe({
-      next: (result) => {
+          return this.http
+            .post<QueryResult<ProductDto>>('/api/Products/query', toBaseCrudMeta(event, extra))
+            .pipe(catchError((error) => of({ failed: true as const, errors: baseCrudErrors(error) })));
+        }),
+      )
+      .subscribe((result) => {
+        this.loading.set(false);
+        if ('failed' in result) {
+          this.errors.set(result.errors);
+          return;
+        }
         this.items.set(result.items);
         this.total.set(result.totalItems);
         this.errors.set([]);
-        this.loading.set(false);
-      },
-      error: (error) => {
-        this.errors.set(baseCrudErrors(error));
-        this.loading.set(false);
-      },
-    });
+      });
+  }
+
+  load(event: TableLazyLoadEvent): void {
+    this.loadRequest$.next(event);
   }
 
   toggleInStock(): void {
+    this.first.set(0);
+    this.table?.reset();
     this.load({ ...this.lastEvent, first: 0 });
   }
 }

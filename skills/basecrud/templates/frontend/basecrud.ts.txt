@@ -5,10 +5,43 @@ export type BaseCrudMatchMode =
   | 'equals' | 'notEquals'
   | 'contains' | 'startsWith' | 'endsWith'
   | 'lessThan' | 'lessThanOrEqual' | 'greaterThan' | 'greaterThanOrEqual'
+  | 'lt' | 'lte' | 'gt' | 'gte'
   | 'in' | 'notIn'
   | 'dateIs' | 'dateIsNot' | 'dateBefore' | 'dateAfter'
   | 'is' | 'isNot' | 'before' | 'after'
   | 'rule';
+
+/** Match modes BaseCrud accepts on entity properties (not `rule`). */
+export const BASECRUD_COLUMN_MATCH_MODES: readonly BaseCrudMatchMode[] = [
+  'equals',
+  'notEquals',
+  'contains',
+  'startsWith',
+  'endsWith',
+  'lessThan',
+  'lessThanOrEqual',
+  'greaterThan',
+  'greaterThanOrEqual',
+  'lt',
+  'lte',
+  'gt',
+  'gte',
+  'in',
+  'notIn',
+  'dateIs',
+  'dateIsNot',
+  'dateBefore',
+  'dateAfter',
+  'is',
+  'isNot',
+  'before',
+  'after',
+] as const;
+
+/** PrimeNG modes that are not mapped in `PrimeNgExtensions` (no NotContains/Between on the server). */
+const PRIMENG_UNSUPPORTED_MATCH_MODES = new Set<string>(['notContains', 'between']);
+
+const SERVER_COLUMN_MATCH_MODES = new Set<string>(BASECRUD_COLUMN_MATCH_MODES);
 
 export interface FilterMetadata {
   value: unknown;
@@ -37,6 +70,11 @@ export interface ServiceError {
 
 const DEFAULT_ROWS = 10;
 
+const GENERIC_HTTP_ERROR: ServiceError = {
+  errorKey: 'client.unknown',
+  errorMessage: 'Something went wrong. Please try again.',
+};
+
 function isEmpty(value: unknown): boolean {
   return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
@@ -49,10 +87,25 @@ function toLocalDay(value: Date): string {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 }
 
+function resolveColumnMatchMode(raw: string | undefined): BaseCrudMatchMode | null {
+  const matchMode = raw ?? 'equals';
+  if (PRIMENG_UNSUPPORTED_MATCH_MODES.has(matchMode)) {
+    return null;
+  }
+  if (!SERVER_COLUMN_MATCH_MODES.has(matchMode)) {
+    return null;
+  }
+  return matchMode as BaseCrudMatchMode;
+}
+
 /**
  * Converts a PrimeNG lazy-load event into the body BaseCrud's GetAll endpoint accepts.
  * BaseCrud takes one constraint per field and one sort field, so menu-mode constraint lists
  * keep their first non-empty constraint and multi-sort keeps its first column.
+ *
+ * Unsupported column match modes (`notContains`, `between`, or anything outside
+ * `BASECRUD_COLUMN_MATCH_MODES`) are **omitted** and a **console.warn** is emitted so the
+ * request is not sent with a mode that would return `400 invalid-match-mode`.
  */
 export function toBaseCrudMeta(
   event: TableLazyLoadEvent,
@@ -67,7 +120,14 @@ export function toBaseCrudMeta(
     const active = constraints.find((c) => c && !isEmpty(c.value));
 
     if (active) {
-      const matchMode = (active.matchMode ?? 'equals') as BaseCrudMatchMode;
+      const matchMode = resolveColumnMatchMode(active.matchMode);
+      if (!matchMode) {
+        console.warn(
+          `[basecrud] Dropping filter on "${field}": match mode "${active.matchMode ?? '(missing)'}" is not supported by BaseCrud. ` +
+            'Set [matchModeOptions] to values from BASECRUD_COLUMN_MATCH_MODES (see references/frontend.md).',
+        );
+        continue;
+      }
       const value = DAY_MODES.has(matchMode) && active.value instanceof Date ? toLocalDay(active.value) : active.value;
       filters[field] = { value, matchMode };
     }
@@ -97,10 +157,37 @@ export function rule(value: unknown = null): FilterMetadata {
 
 /** Extracts BaseCrud errors from an Angular HttpErrorResponse (or anything with an `error` body). */
 export function baseCrudErrors(error: unknown): ServiceError[] {
-  const body = (error as { error?: unknown } | null)?.error;
+  const err = error as { error?: unknown; status?: number; message?: string } | null;
+  const body = err?.error;
 
-  if (Array.isArray(body)) return body as ServiceError[];
-  if (body && typeof body === 'object' && 'errorKey' in body) return [body as ServiceError];
+  if (Array.isArray(body)) {
+    return (body as ServiceError[]).length > 0 ? (body as ServiceError[]) : [GENERIC_HTTP_ERROR];
+  }
 
-  return [];
+  if (body && typeof body === 'object') {
+    if ('errorKey' in body) return [body as ServiceError];
+    const problem = body as { title?: string; detail?: string; status?: number };
+    const status = problem.status ?? err?.status;
+    return [
+      {
+        errorKey: status ? `http.${status}` : 'client.unknown',
+        errorMessage: problem.detail ?? problem.title ?? err?.message ?? GENERIC_HTTP_ERROR.errorMessage,
+      },
+    ];
+  }
+
+  if (typeof body === 'string' && body.length > 0) {
+    return [{ errorKey: err?.status ? `http.${err.status}` : 'client.unknown', errorMessage: body }];
+  }
+
+  if (err?.status === 0) {
+    return [{ errorKey: 'client.network-error', errorMessage: 'Network error. Check your connection.' }];
+  }
+
+  return [
+    {
+      errorKey: err?.status ? `http.${err.status}` : 'client.unknown',
+      errorMessage: err?.message ?? GENERIC_HTTP_ERROR.errorMessage,
+    },
+  ];
 }
