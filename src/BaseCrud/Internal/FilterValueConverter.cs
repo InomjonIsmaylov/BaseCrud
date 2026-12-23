@@ -122,7 +122,7 @@ internal static class FilterValueConverter
                     : null;
         }
 
-        if (IsComplex(type))
+        if (IsJsonObject(value))
             return DeserializeObject(value, type);
 
         if (value is DateTime dateTime)
@@ -154,8 +154,9 @@ internal static class FilterValueConverter
 
     private static readonly JsonSerializerOptions ObjectOptions = new(JsonSerializerDefaults.Web);
 
-    private static bool IsComplex(Type type)
-        => !type.IsPrimitive && !type.IsEnum && type != typeof(decimal) && !typeof(IConvertible).IsAssignableFrom(type);
+    private static bool IsJsonObject(object value)
+        => value is JsonElement { ValueKind: JsonValueKind.Object }
+           || value.GetType().FullName == "Newtonsoft.Json.Linq.JObject";
 
     /// <summary>
     /// Rule values that are JSON objects: <see cref="JsonElement"/> from System.Text.Json, or a Newtonsoft
@@ -163,15 +164,7 @@ internal static class FilterValueConverter
     /// </summary>
     private static object? DeserializeObject(object value, Type type)
     {
-        string? json = value switch
-        {
-            JsonElement { ValueKind: JsonValueKind.Object } element => element.GetRawText(),
-            _ when value.GetType().FullName == "Newtonsoft.Json.Linq.JObject" => value.ToString(),
-            _ => null
-        };
-
-        if (json is null)
-            return null;
+        string json = value is JsonElement element ? element.GetRawText() : value.ToString()!;
 
         try
         {
