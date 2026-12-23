@@ -5,6 +5,11 @@
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
   EF Core translation error (HTTP 500). Each filter and rule is now applied as its own `Where`;
   the public `ExpressionBuilderHelper.And` helper was fixed too.
+- Fixed: global search (`globalFilter` with an `IGlobalFilterExpression<TEntity>`) was never applied
+  because of a broken type lookup. It now uses the `IGlobalFilterExpression<TEntity, TKey>` for the
+  service's entity, found in the entity's assembly (one per entity).
+- **Security fix:** `DeactivateByIdAsync` ignored its `customAction`, so a tenant/owner scope did not
+  protect deactivation. A row outside the scope now returns `404 Not Found` and is not changed.
 - Fixed: starting a second host in the same process (e.g. several `WebApplicationFactory` instances
   in integration tests) threw `ArgumentException` while registering custom filters. An assembly
   that was already scanned is now skipped. Two `IFilterExpression<T>` classes for the same entity

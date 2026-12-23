@@ -207,21 +207,27 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         if (!dataTableMeta.GlobalFilterExpressionMetaData.Any())
             return query;
 
-        Type? globalFilter = typeof(TEntity).Assembly
-            .GetTypeAssignableFromInterface(typeof(IGlobalFilterExpression<,>));
-
-        if (globalFilter is null)
+        if (GlobalFilterExpression.Value is not { } globalFilterInstance)
             return query;
 
-        return Activator.CreateInstance(globalFilter) is not IGlobalFilterExpression<TEntity, TKey> globalFilterInstance
-            ? query
-            : dataTableMeta.GlobalFilterExpressionMetaData
-                .Aggregate(query, (current, g) =>
-                    current.Where(
-                        globalFilterInstance.GlobalSearchExpression(g.SearchString)
-                    )
-                );
+        return dataTableMeta.GlobalFilterExpressionMetaData
+            .Aggregate(query, (current, g) =>
+                current.Where(
+                    globalFilterInstance.GlobalSearchExpression(g.SearchString)
+                )
+            );
     }
+
+    /// <remarks>Looked up in the entity's assembly, once per closed service type.</remarks>
+    private static readonly Lazy<IGlobalFilterExpression<TEntity, TKey>?> GlobalFilterExpression = new(() =>
+    {
+        Type? globalFilter = typeof(TEntity).Assembly
+            .GetTypeAssignableFromInterface(typeof(IGlobalFilterExpression<TEntity, TKey>));
+
+        return globalFilter is null
+            ? null
+            : (IGlobalFilterExpression<TEntity, TKey>?)Activator.CreateInstance(globalFilter);
+    });
 
     protected IQueryable<TResult> HandleSelection<TResult>(IQueryable<TEntity> query)
         where TResult : class, IDataTransferObject<TEntity, TKey>

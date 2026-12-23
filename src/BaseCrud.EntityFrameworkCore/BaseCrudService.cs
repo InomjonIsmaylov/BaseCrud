@@ -471,6 +471,21 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         if (!validationResult.IsSuccess)
             return validationResult;
 
+        if (customAction != null)
+        {
+            IQueryable<TEntity> scoped = await customAction(
+                new CrudActionContext<TEntity, TKey, TUserKey>(
+                    QueryableOfUntrackedActive,
+                    userProfile,
+                    DataTableMetaData: null,
+                    cancellationToken
+                )
+            );
+
+            if (!await scoped.AnyAsync(e => e.Id.Equals(id), cancellationToken))
+                return NotFound(new NotFoundServiceError());
+        }
+
         TEntity? entity = await Set.FindAsync([id], cancellationToken);
 
         entity!.Active = false;

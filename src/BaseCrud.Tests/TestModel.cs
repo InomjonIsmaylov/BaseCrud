@@ -72,10 +72,21 @@ public sealed class TranslationFilters : IFilterExpression<Translation>
             .AddRule<int>("maxRank", (t, max) => t.Rank <= max);
 }
 
-/// <summary>
-/// Custom filters live in static registries that throw when an assembly is scanned twice,
-/// so every test class registers through this single entry point.
-/// </summary>
+/// <summary>Global filter for another entity; declared first so a lookup that ignores the entity type picks it.</summary>
+public sealed class NoteGlobalFilter : IGlobalFilterExpression<Note>
+{
+    public Expression<Func<Note, bool>> GlobalSearchExpression(string strSearch) => n => false;
+}
+
+public class Note : EntityBase;
+
+public sealed class TranslationGlobalFilter : IGlobalFilterExpression<Translation>
+{
+    public Expression<Func<Translation, bool>> GlobalSearchExpression(string strSearch)
+        => t => t.Key.Contains(strSearch);
+}
+
+/// <summary>Registers the test assembly's custom filters once for all test classes.</summary>
 internal static class CustomFilters
 {
     private static readonly Lazy<bool> Registered = new(() =>
