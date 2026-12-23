@@ -178,7 +178,7 @@ Rule names are **case-sensitive** and are the contract with the frontend — kee
 
 Unknown rule name, or **value/no-value mismatch** (value sent to a value-less rule or `null` sent to `AddRule<TValue>`) → `400` `validation.datatable.invalid-rule`. A registered rule whose value **cannot be converted** to the rule type → `400` `validation.datatable.invalid-filter-value`.
 
-Before shipping a rule with an object value, verify it deserializes with the project’s JSON setup by calling `GetAllAsync` in a test (see `Rule_with_object_value_is_applied` in `GetAllFilterValueTests`).
+Before shipping a rule with an object value, verify it deserializes with the project’s JSON setup by sending the exact request body the frontend sends (for example `{ "first": 0, "rows": 10, "filters": { "priceBetween": { "value": { "from": 10, "to": 50 }, "matchMode": "rule" } } }`) to the GetAll endpoint in an integration test and asserting a 200 with the expected rows.
 
 ---
 
