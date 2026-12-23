@@ -506,10 +506,19 @@ git commit -m "Return 400 with invalid-rule for unknown GetAll rules."
 - The `notIn` match mode and PrimeNG's date match modes `dateIs`, `dateIsNot`, `dateBefore`,
   `dateAfter` now work through `PrimeTableMetaData` (they previously ran as `equals`).
   A missing match mode still means `equals`.
+- **Behavior change:** the date match modes compare whole calendar days, like PrimeNG:
+  `dateIs` matches any time on that day, `dateIsNot` matches other days and rows with a `null`
+  date, `dateBefore` matches earlier days, `dateAfter` matches later days. `9999-12-31` is
+  handled without overflow. The legacy `is`, `isNot`, `before`, `after` modes stay exact.
+  Send date values as `yyyy-MM-dd` (local day) to avoid a UTC day shift.
+  New `ExpressionConstraintsEnum` members: `DateIs`, `DateIsNot`, `DateBefore`, `DateAfter`.
+- **Behavior change:** custom property filters registered for `Equals` no longer apply to the
+  `date*` modes; register them for the new constraints if needed.
 - **Behavior change:** an unknown match mode now returns `400 Bad Request` with error key
   `validation.datatable.invalid-match-mode` instead of silently running as `equals`.
-  `PrimeNgExtensions.ConvertToConstraintsEnum` keeps its fallback; use the new
-  `PrimeNgExtensions.TryConvertToConstraintsEnum` to detect unknown modes.
+  Calling `ExpressionBuilder` / `GetQuery` directly with an unknown match mode throws
+  `InvalidFilterValueException`. `PrimeNgExtensions.ConvertToConstraintsEnum` keeps its fallback;
+  use the new `PrimeNgExtensions.TryConvertToConstraintsEnum` to detect unknown modes.
 - **Behavior change:** an unknown rule name (`matchMode: "rule"`) now returns `400 Bad Request` with
   error key `validation.datatable.invalid-rule` instead of throwing `InvalidOperationException`
   (HTTP 500). Calling `ExpressionBuilder` directly still throws.
@@ -1244,7 +1253,7 @@ Expected: every member listed below appears. If a name differs, use the real nam
 
     All read methods accept optional `customAction` and `cancellationToken` (use named arguments).
   - `TResult` overloads: `TResult : class, IDataTransferObject<TEntity, TKey>` with a registered mapping, else `MissingDtoMappingException` at call time.
-  - `PrimeTableMetaData` server-side behavior: `First` ≥ 0, `Rows` ≥ 1 (else 400 `first-number-below-one` / `rows-number-below-one`); one sort field (`SortOrder == 1` ascending, anything else descending); results always ordered by `Id` last; filters ANDed; null-value filters skipped; field names case-insensitive; values converted to the property type; only `Active` rows are returned (deactivation is soft). Link: "The full wire contract, match modes and rules are in `frontend.md`."
+  - `PrimeTableMetaData` server-side behavior: `First` ≥ 0, `Rows` ≥ 1 (else 400 `first-number-below-one` / `rows-number-below-one`); one sort field (`SortOrder == 1` ascending, anything else descending); results always ordered by `Id` last; filters ANDed; null-value filters skipped; `date*` match modes compare whole calendar days (legacy `is`/`isNot`/`before`/`after` exact); unknown match mode → 400 through the service, `InvalidFilterValueException` from direct `ExpressionBuilder`/`GetQuery` calls; field names case-insensitive; values converted to the property type; only `Active` rows are returned (deactivation is soft). Link: "The full wire contract, match modes and rules are in `frontend.md`."
   - Building `PrimeTableMetaData` in C# (tests, server-side calls):
     ```csharp
     var meta = new PrimeTableMetaData
@@ -1345,7 +1354,7 @@ Expected: every member listed below appears. If a name differs, use the real nam
   - **10.0.1**: `GetByIdAsync<TResult>`, `GetAllAsync<TResult>`, `GetListAsync<TResult>` added — no edits needed.
   - **10.0.2**: paging always ordered by `Id` as tie-breaker — results may reorder; no edits needed.
   - **10.1.0**: case-insensitive sort/filter fields; unknown field → 400 instead of 500; filter values converted to property type; `in`/`notIn` via `ExpressionBuilder`. Edit: remove client-side workarounds that capitalized field names; handle 400 `validation.datatable.*` in clients.
-  - **10.2.0**: null-value filters skipped; `notIn` + `dateIs`/`dateIsNot`/`dateBefore`/`dateAfter` work; unknown match mode → 400 `invalid-match-mode`; unknown rule → 400 `invalid-rule`. Edit: remove frontend code that stripped cleared filters only to avoid 500s (harmless to keep); clients that relied on unknown modes acting as `equals` must send `equals`.
+  - **10.2.0**: null-value filters skipped; `notIn` works; `dateIs`/`dateIsNot`/`dateBefore`/`dateAfter` work and compare whole calendar days (`dateIsNot` includes `null` dates; legacy `is`/`isNot`/`before`/`after` stay exact); new `ExpressionConstraintsEnum` members `DateIs`/`DateIsNot`/`DateBefore`/`DateAfter`; unknown match mode → 400 `invalid-match-mode` (direct `ExpressionBuilder`/`GetQuery` callers get `InvalidFilterValueException`); unknown rule → 400 `invalid-rule`. Edits: remove frontend code that stripped cleared filters only to avoid 500s (harmless to keep); clients that relied on unknown modes acting as `equals` must send `equals`; clients should send date-mode values as local `yyyy-MM-dd`; custom property filters registered for `Equals` that should also handle the `date*` modes must be registered for the new constraints.
   - Footer: "Source of truth: `CHANGELOG.md` in the BaseCrud repo."
 
 - [ ] **Step 6: Commit**
@@ -1415,6 +1424,14 @@ function isEmpty(value: unknown): boolean {
   return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 }
 
+const DAY_MODES = new Set<string>(['dateIs', 'dateIsNot', 'dateBefore', 'dateAfter']);
+
+/** BaseCrud compares date modes by calendar day; send the local day so UTC conversion cannot shift it. */
+function toLocalDay(value: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
 /**
  * Converts a PrimeNG lazy-load event into the body BaseCrud's GetAll endpoint accepts.
  * BaseCrud takes one constraint per field and one sort field, so menu-mode constraint lists
@@ -1433,7 +1450,9 @@ export function toBaseCrudMeta(
     const active = constraints.find((c) => c && !isEmpty(c.value));
 
     if (active) {
-      filters[field] = { value: active.value, matchMode: (active.matchMode ?? 'equals') as BaseCrudMatchMode };
+      const matchMode = (active.matchMode ?? 'equals') as BaseCrudMatchMode;
+      const value = DAY_MODES.has(matchMode) && active.value instanceof Date ? toLocalDay(active.value) : active.value;
+      filters[field] = { value, matchMode };
     }
   }
 
@@ -1611,11 +1630,12 @@ export class ProductsTableComponent {
        | `contains`, `startsWith`, `endsWith` | string | string |
        | `lessThan`, `lessThanOrEqual`, `greaterThan`, `greaterThanOrEqual` | number, date | scalar |
        | `in`, `notIn` | any | array |
-       | `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter` (also `before`, `after`) | date | ISO-8601 string |
+       | `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter` | date | `yyyy-MM-dd` (whole calendar day; `dateIsNot` also matches `null` dates) |
+       | `before`, `after` (legacy) | date | ISO-8601 string (exact instant) |
        | `rule` | — (key is a rule name) | `null` or the rule's value |
        | missing | any | same as `equals` |
 
-     - Value conversion: numbers, numeric strings, ISO dates (`Date` objects serialize to ISO automatically), GUID strings, enum numbers or names, booleans, arrays for `in`/`notIn`.
+     - Value conversion: numbers, numeric strings, ISO dates, GUID strings, enum numbers or names, booleans, arrays for `in`/`notIn`. For the `date*` modes send the local day as `yyyy-MM-dd` — `JSON.stringify(new Date())` produces UTC and can shift the day; the adapter does this formatting.
      - Errors you can get: `invalid-filter-field`, `invalid-filter-value`, `invalid-match-mode`, `invalid-rule`, `invalid-sort-field` (all under `validation.datatable.`, status 400).
      - Recipes (each with the JSON filter entry): text search (`contains`); status multiselect (`in` with array); boolean checkbox (`equals` true/false); "only mine"/"in stock" toggle (value-less rule); numeric or date range (one key can hold only one constraint → ask backend for a rule like `priceBetween` with `{ "from": 10, "to": 50 }`); exclude values (`notIn`).
   5. **PrimeNG adapter** — copy `templates/frontend/basecrud.ts.txt` as `basecrud.ts`; explain `toBaseCrudMeta(event, extraFilters)`, `rule(value?)`, `baseCrudErrors(error)`; use `filterDisplay="row"` (one constraint per column = what BaseCrud supports); menu-mode extra constraints and extra sort columns are dropped by the adapter. Full component: `templates/frontend/lazy-table.component.ts.txt` + `.html.txt` (Angular 17+ control flow, PrimeNG 18+ `#header`/`#body` templates; for older PrimeNG use `pTemplate="header"`).
