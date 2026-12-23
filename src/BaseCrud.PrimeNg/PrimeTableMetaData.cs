@@ -41,7 +41,7 @@ public class PrimeTableMetaData : IDataTableMetaData
 
     [JsonIgnore]
     public IEnumerable<FilterExpressionMetaData> FilterExpressionMetaData =>
-        Filters.Where(f => f.Value.MatchMode != RuleIdentifierName).Select(filter => new FilterExpressionMetaData(filter.Key,
+        ActivePropertyFilters.Select(filter => new FilterExpressionMetaData(filter.Key,
             PrimeNgExtensions.ConvertToConstraintsEnum(filter.Value.MatchMode!), filter.Value.Value!));
 
     [JsonIgnore]
@@ -59,14 +59,23 @@ public class PrimeTableMetaData : IDataTableMetaData
     [JsonIgnore]
     public IEnumerable<string> Rules =>
         Filters
-            .Where(x => x.Value is { MatchMode: RuleIdentifierName, Value: null })
+            .Where(x => x.Value is { MatchMode: RuleIdentifierName } && IsNullValue(x.Value.Value))
             .Select(x => x.Key);
 
     [JsonIgnore]
     public IEnumerable<(string, object)> RuleFilters =>
         Filters
-            .Where(x => x.Value is { MatchMode: RuleIdentifierName, Value: not null })
+            .Where(x => x.Value is { MatchMode: RuleIdentifierName } && !IsNullValue(x.Value.Value))
             .Select(x => (x.Key, x.Value.Value!));
+
+    /// <summary>Property filters that carry a value; a null value is how PrimeNG reports a cleared filter.</summary>
+    private IEnumerable<KeyValuePair<string, FilterMetadata>> ActivePropertyFilters =>
+        Filters.Where(f => f.Value is not null
+                           && f.Value.MatchMode != RuleIdentifierName
+                           && !IsNullValue(f.Value.Value));
+
+    private static bool IsNullValue(object? value)
+        => value is null or JsonElement { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined };
 
     [JsonIgnore]
     public const string RuleIdentifierName = "rule";

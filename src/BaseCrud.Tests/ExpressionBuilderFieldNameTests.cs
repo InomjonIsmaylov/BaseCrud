@@ -6,9 +6,7 @@ public class ExpressionBuilderFieldNameTests
 {
     static ExpressionBuilderFieldNameTests()
     {
-        BaseCrudEntry.AddBaseCrudCore(
-            [typeof(UserFilters).Assembly],
-            new BaseCrudServiceOptions { Assemblies = [typeof(UserFilters).Assembly] });
+        CustomFilters.EnsureRegistered();
     }
 
     private static readonly Translation[] Translations =

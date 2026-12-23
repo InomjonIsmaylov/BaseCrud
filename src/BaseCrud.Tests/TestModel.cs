@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using BaseCrud;
 using BaseCrud.Abstractions.Entities;
 using BaseCrud.Abstractions.Expressions;
 using BaseCrud.Abstractions.Mapping;
@@ -60,6 +61,33 @@ public sealed class UserFilters : IFilterExpression<User>
                         when: ExpressionConstraintsEnum.Contains));
 }
 
+/// <summary>Named rules used by GetAll rule tests.</summary>
+public sealed class TranslationFilters : IFilterExpression<Translation>
+{
+    public Func<FilterExpressions<Translation>, FilterExpressions<Translation>> FilterExpressions
+        => filters => filters
+            .AddRule("ranked", t => t.Rank != null)
+            .AddRule<int>("minRank", (t, min) => t.Rank >= min);
+}
+
+/// <summary>
+/// Custom filters live in static registries that throw when an assembly is scanned twice,
+/// so every test class registers through this single entry point.
+/// </summary>
+internal static class CustomFilters
+{
+    private static readonly Lazy<bool> Registered = new(() =>
+    {
+        BaseCrudEntry.AddBaseCrudCore(
+            [typeof(UserFilters).Assembly],
+            new BaseCrudServiceOptions { Assemblies = [typeof(UserFilters).Assembly] });
+
+        return true;
+    });
+
+    public static void EnsureRegistered() => _ = Registered.Value;
+}
+
 public class CaseClash
 {
     public string Name { get; set; } = "";
@@ -101,15 +129,17 @@ public sealed class TranslationDb : IDisposable
 
     public TranslationDb()
     {
+        CustomFilters.EnsureRegistered();
+
         _connection.Open();
 
         Context = new TestDbContext(new DbContextOptionsBuilder<TestDbContext>().UseSqlite(_connection).Options);
         Context.Database.EnsureCreated();
         Context.Translations.AddRange(
-            new Translation { Key = "beta", LanguageId = 1, Rank = 1 },
-            new Translation { Key = "alpha", LanguageId = 2 },
-            new Translation { Key = "gamma", LanguageId = 1, Rank = 3 },
-            new Translation { Key = "abc", LanguageId = 2, Rank = 2 });
+            new Translation { Key = "beta", LanguageId = 1, Rank = 1, CreatedDate = new DateTime(2026, 1, 1) },
+            new Translation { Key = "alpha", LanguageId = 2, CreatedDate = new DateTime(2026, 2, 1) },
+            new Translation { Key = "gamma", LanguageId = 1, Rank = 3, CreatedDate = new DateTime(2026, 3, 1) },
+            new Translation { Key = "abc", LanguageId = 2, Rank = 2, CreatedDate = new DateTime(2026, 4, 1) });
         Context.SaveChanges();
 
         var registry = new DtoMappingRegistry();

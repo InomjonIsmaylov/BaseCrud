@@ -95,4 +95,28 @@ public sealed class GetAllFilterValueTests : IDisposable
             Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
         }
     }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Cleared_filter_with_null_value_is_ignored(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha", "beta", "gamma"],
+            await KeysAsync(deserializer, """ "key": { "value": null, "matchMode": "contains" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Rule_without_value_is_applied(string deserializer)
+    {
+        Assert.Equal(["abc", "beta", "gamma"],
+            await KeysAsync(deserializer, """ "ranked": { "value": null, "matchMode": "rule" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Rule_with_value_is_applied(string deserializer)
+    {
+        Assert.Equal(["abc", "gamma"],
+            await KeysAsync(deserializer, """ "minRank": { "value": 2, "matchMode": "rule" } """));
+    }
 }
