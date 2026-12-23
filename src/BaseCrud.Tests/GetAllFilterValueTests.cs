@@ -178,6 +178,40 @@ public sealed class GetAllFilterValueTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Deserializers))]
+    public async Task DateBefore_on_last_representable_day_returns_all_rows(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha", "beta", "gamma"],
+            await KeysAsync(deserializer, """ "createdDate": { "value": "9999-12-31", "matchMode": "dateBefore" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task DateIs_on_last_representable_day_returns_no_rows(string deserializer)
+    {
+        Assert.Equal(Array.Empty<string>(),
+            await KeysAsync(deserializer, """ "createdDate": { "value": "9999-12-31", "matchMode": "dateIs" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task DateAfter_on_last_representable_day_returns_no_rows(string deserializer)
+    {
+        Assert.Equal(Array.Empty<string>(),
+            await KeysAsync(deserializer, """ "createdDate": { "value": "9999-12-31", "matchMode": "dateAfter" } """));
+    }
+
+    [Fact]
+    public async Task DateIsNot_includes_rows_with_null_created_date()
+    {
+        _db.Context.Translations.Add(new Translation { Key = "delta", LanguageId = 3 });
+        await _db.Context.SaveChangesAsync();
+
+        Assert.Equal(["abc", "alpha", "beta", "delta"],
+            await KeysAsync("stj", """ "createdDate": { "value": "2026-03-01", "matchMode": "dateIsNot" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
     public async Task Missing_match_mode_means_equals(string deserializer)
     {
         Assert.Equal(["beta", "gamma"],

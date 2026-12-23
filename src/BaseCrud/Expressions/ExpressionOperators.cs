@@ -146,31 +146,100 @@ public class ExpressionBuilder<TEntity>
 
         try
         {
-            expression = constraint.Name switch
+            switch (constraint.Name)
             {
-                nameof(ExpressionConstraintsEnum.StartsWith) => Expression.Call(property, "StartsWith", null, Constant()),
-                nameof(ExpressionConstraintsEnum.EndsWith) => Expression.Call(property, "EndsWith", null, Constant()),
-                nameof(ExpressionConstraintsEnum.Contains) => Expression.Call(property, "Contains", null, Constant()),
-                nameof(ExpressionConstraintsEnum.Equals) => Expression.Equal(property, Constant()),
-                nameof(ExpressionConstraintsEnum.NotEquals) => Expression.NotEqual(property, Constant()),
-                nameof(ExpressionConstraintsEnum.GreaterThan) => Expression.GreaterThan(property, Constant()),
-                nameof(ExpressionConstraintsEnum.GreaterThanOrEqual) => Expression.GreaterThanOrEqual(property, Constant()),
-                nameof(ExpressionConstraintsEnum.LessThan) => Expression.LessThan(property, Constant()),
-                nameof(ExpressionConstraintsEnum.LessThanOrEqual) => Expression.LessThanOrEqual(property, Constant()),
-                nameof(ExpressionConstraintsEnum.In) => InExpression(property, prop, filterValue),
-                nameof(ExpressionConstraintsEnum.NotIn) => Expression.Not(InExpression(property, prop, filterValue)),
-                nameof(ExpressionConstraintsEnum.IsNull) => Expression.Equal(property, NullConstant(type)),
-                nameof(ExpressionConstraintsEnum.IsNotNull) => Expression.NotEqual(property, NullConstant(type)),
-                nameof(ExpressionConstraintsEnum.IsEmpty) => Expression.Call(typeof(string), "IsNullOrEmpty", null, property),
-                nameof(ExpressionConstraintsEnum.IsNotEmpty) => Expression.Not(Expression.Call(typeof(string), "IsNullOrEmpty", null, property)),
-                nameof(ExpressionConstraintsEnum.After) => Expression.GreaterThan(property, Constant()),
-                nameof(ExpressionConstraintsEnum.Before) => Expression.LessThan(property, Constant()),
-                nameof(ExpressionConstraintsEnum.DateIs) => DateIsExpression(property, prop, Constant, constraint),
-                nameof(ExpressionConstraintsEnum.DateIsNot) => Expression.Not(DateIsExpression(property, prop, Constant, constraint)),
-                nameof(ExpressionConstraintsEnum.DateBefore) => DateBeforeExpression(property, prop, Constant, constraint),
-                nameof(ExpressionConstraintsEnum.DateAfter) => DateAfterExpression(property, prop, Constant, constraint),
-                _ => throw new ArgumentOutOfRangeException(nameof(constraint), constraint, null)
-            };
+                case nameof(ExpressionConstraintsEnum.StartsWith):
+                    expression = Expression.Call(property, "StartsWith", null, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.EndsWith):
+                    expression = Expression.Call(property, "EndsWith", null, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.Contains):
+                    expression = Expression.Call(property, "Contains", null, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.Equals):
+                    expression = Expression.Equal(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.NotEquals):
+                    expression = Expression.NotEqual(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.GreaterThan):
+                    expression = Expression.GreaterThan(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.GreaterThanOrEqual):
+                    expression = Expression.GreaterThanOrEqual(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.LessThan):
+                    expression = Expression.LessThan(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.LessThanOrEqual):
+                    expression = Expression.LessThanOrEqual(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.In):
+                    expression = InExpression(property, prop, filterValue);
+                    break;
+                case nameof(ExpressionConstraintsEnum.NotIn):
+                    expression = Expression.Not(InExpression(property, prop, filterValue));
+                    break;
+                case nameof(ExpressionConstraintsEnum.IsNull):
+                    expression = Expression.Equal(property, NullConstant(type));
+                    break;
+                case nameof(ExpressionConstraintsEnum.IsNotNull):
+                    expression = Expression.NotEqual(property, NullConstant(type));
+                    break;
+                case nameof(ExpressionConstraintsEnum.IsEmpty):
+                    expression = Expression.Call(typeof(string), "IsNullOrEmpty", null, property);
+                    break;
+                case nameof(ExpressionConstraintsEnum.IsNotEmpty):
+                    expression = Expression.Not(Expression.Call(typeof(string), "IsNullOrEmpty", null, property));
+                    break;
+                case nameof(ExpressionConstraintsEnum.After):
+                    expression = Expression.GreaterThan(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.Before):
+                    expression = Expression.LessThan(property, Constant());
+                    break;
+                case nameof(ExpressionConstraintsEnum.DateIs):
+                {
+                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    expression = next is null
+                        ? Expression.GreaterThanOrEqual(property, start)
+                        : Expression.AndAlso(
+                            Expression.GreaterThanOrEqual(property, start),
+                            Expression.LessThan(property, next));
+                    break;
+                }
+                case nameof(ExpressionConstraintsEnum.DateIsNot):
+                {
+                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    bool nullable = Nullable.GetUnderlyingType(type) is not null;
+                    Expression outsideRange = next is null
+                        ? Expression.LessThan(property, start)
+                        : Expression.OrElse(
+                            Expression.LessThan(property, start),
+                            Expression.GreaterThanOrEqual(property, next));
+                    expression = nullable
+                        ? Expression.OrElse(Expression.Equal(property, NullConstant(type)), outsideRange)
+                        : outsideRange;
+                    break;
+                }
+                case nameof(ExpressionConstraintsEnum.DateBefore):
+                {
+                    (ConstantExpression start, _) = DateDayRange(Constant(), prop, constraint);
+                    expression = Expression.LessThan(property, start);
+                    break;
+                }
+                case nameof(ExpressionConstraintsEnum.DateAfter):
+                {
+                    (_, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    expression = next is null
+                        ? Expression.Constant(false)
+                        : Expression.GreaterThanOrEqual(property, next);
+                    break;
+                }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(constraint), constraint, null);
+            }
         }
         catch (Exception e) when (e is InvalidOperationException
                                       or ArgumentException and not InvalidFilterValueException and not ArgumentOutOfRangeException)
@@ -204,42 +273,7 @@ public class ExpressionBuilder<TEntity>
             : throw new InvalidFilterValueException(
                 $"Filter value '{filterValue}' for {target} can not be converted to {type.Name}");
 
-    private static BinaryExpression DateIsExpression(
-        MemberExpression property,
-        PropertyInfo prop,
-        Func<ConstantExpression> constantFactory,
-        ExpressionConstraintsEnum constraint)
-    {
-        (ConstantExpression start, ConstantExpression next) = DateDayRange(constantFactory(), prop, constraint);
-
-        return Expression.AndAlso(
-            Expression.GreaterThanOrEqual(property, start),
-            Expression.LessThan(property, next));
-    }
-
-    private static BinaryExpression DateBeforeExpression(
-        MemberExpression property,
-        PropertyInfo prop,
-        Func<ConstantExpression> constantFactory,
-        ExpressionConstraintsEnum constraint)
-    {
-        (ConstantExpression start, _) = DateDayRange(constantFactory(), prop, constraint);
-
-        return Expression.LessThan(property, start);
-    }
-
-    private static BinaryExpression DateAfterExpression(
-        MemberExpression property,
-        PropertyInfo prop,
-        Func<ConstantExpression> constantFactory,
-        ExpressionConstraintsEnum constraint)
-    {
-        (_, ConstantExpression next) = DateDayRange(constantFactory(), prop, constraint);
-
-        return Expression.GreaterThanOrEqual(property, next);
-    }
-
-    private static (ConstantExpression Start, ConstantExpression Next) DateDayRange(
+    private static (ConstantExpression Start, ConstantExpression? Next) DateDayRange(
         ConstantExpression valueConstant,
         PropertyInfo prop,
         ExpressionConstraintsEnum constraint)
@@ -250,37 +284,48 @@ public class ExpressionBuilder<TEntity>
                       ?? throw new InvalidFilterValueException(
                           $"Filter value for property {prop.Name} can not be converted to {propertyType.Name}");
 
-        object startValue;
-        object nextValue;
-
         if (underlying == typeof(DateTime))
         {
             DateTime start = ((DateTime)raw).Date;
-            DateTime next = start.AddDays(1);
-            startValue = propertyType == underlying ? start : (DateTime?)start;
-            nextValue = propertyType == underlying ? next : (DateTime?)next;
-        }
-        else if (underlying == typeof(DateTimeOffset))
-        {
-            DateTimeOffset value = (DateTimeOffset)raw;
-            DateTimeOffset start = new(value.Date, value.Offset);
-            DateTimeOffset next = start.AddDays(1);
-            startValue = propertyType == underlying ? start : (DateTimeOffset?)start;
-            nextValue = propertyType == underlying ? next : (DateTimeOffset?)next;
-        }
-        else if (underlying == typeof(DateOnly))
-        {
-            DateOnly start = (DateOnly)raw;
-            DateOnly next = start.AddDays(1);
-            startValue = propertyType == underlying ? start : (DateOnly?)start;
-            nextValue = propertyType == underlying ? next : (DateOnly?)next;
-        }
-        else
-        {
-            throw new InvalidFilterValueException(
-                $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {propertyType.Name}");
+            DateTime? next = start == DateTime.MaxValue.Date ? null : start.AddDays(1);
+
+            return (
+                Expression.Constant(start, propertyType),
+                next is null ? null : Expression.Constant(next, propertyType));
         }
 
-        return (Expression.Constant(startValue, propertyType), Expression.Constant(nextValue, propertyType));
+        if (underlying == typeof(DateTimeOffset))
+        {
+            DateTimeOffset value = (DateTimeOffset)raw;
+            DateTimeOffset start;
+            try
+            {
+                start = new DateTimeOffset(value.Date, value.Offset);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw new InvalidFilterValueException(
+                    $"Filter value '{value}' for property {prop.Name} is out of range");
+            }
+
+            DateTimeOffset? next = start.Date == DateTime.MaxValue.Date ? null : start.AddDays(1);
+
+            return (
+                Expression.Constant(start, propertyType),
+                next is null ? null : Expression.Constant(next, propertyType));
+        }
+
+        if (underlying == typeof(DateOnly))
+        {
+            DateOnly start = (DateOnly)raw;
+            DateOnly? next = start == DateOnly.MaxValue ? null : start.AddDays(1);
+
+            return (
+                Expression.Constant(start, propertyType),
+                next is null ? null : Expression.Constant(next, propertyType));
+        }
+
+        throw new InvalidFilterValueException(
+            $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {propertyType.Name}");
     }
 }
