@@ -14,6 +14,12 @@ public static partial class ErrorKeys
             public const string RowsCountMustBeGreaterThanZero = DtPrefix + "rows-number-below-one";
 
             public const string FirstMustBeGreaterThanOrEqualToZero = DtPrefix + "first-number-below-one";
+
+            public const string InvalidSortField = DtPrefix + "invalid-sort-field";
+
+            public const string InvalidFilterField = DtPrefix + "invalid-filter-field";
+
+            public const string InvalidFilterValue = DtPrefix + "invalid-filter-value";
         }
     }
 }

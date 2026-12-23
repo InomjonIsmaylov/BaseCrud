@@ -68,7 +68,40 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
                     ErrorKey: ErrorKeys.Validation.Datatable.FirstMustBeGreaterThanOrEqualToZero)
             );
 
-        IQueryable<TEntity> query = GetQuery(dataTableMeta);
+        foreach (SortingExpressionMetaData sort in dataTableMeta.SortingExpressionMetaData)
+        {
+            if (!ExpressionBuilder.TryResolveProperty(sort.PropertyName, out _))
+                return BadRequest(
+                    new DataTableValidationServiceError(
+                        $"Unknown sort field '{sort.PropertyName}'",
+                        ErrorKey: ErrorKeys.Validation.Datatable.InvalidSortField)
+                );
+        }
+
+        foreach (FilterExpressionMetaData filter in dataTableMeta.FilterExpressionMetaData)
+        {
+            if (!ExpressionBuilder.TryResolveProperty(filter.PropertyName, out _))
+                return BadRequest(
+                    new DataTableValidationServiceError(
+                        $"Unknown filter field '{filter.PropertyName}'",
+                        ErrorKey: ErrorKeys.Validation.Datatable.InvalidFilterField)
+                );
+        }
+
+        IQueryable<TEntity> query;
+
+        try
+        {
+            query = GetQuery(dataTableMeta);
+        }
+        catch (InvalidFilterValueException e)
+        {
+            return BadRequest(
+                new DataTableValidationServiceError(
+                    e.Message,
+                    ErrorKey: ErrorKeys.Validation.Datatable.InvalidFilterValue)
+            );
+        }
 
         query = HandleGlobalFilter(dataTableMeta, query);
 

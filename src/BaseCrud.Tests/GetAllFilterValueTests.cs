@@ -1,0 +1,98 @@
+using System.Text.Json;
+using BaseCrud.PrimeNg;
+using Newtonsoft.Json;
+
+namespace BaseCrud.Tests;
+
+/// <summary>
+/// Filter values arrive with whatever type the JSON deserializer picked (Newtonsoft: long/double/JArray,
+/// System.Text.Json: JsonElement, PrimeTableMetaConverter: int/double/...), not the property type.
+/// </summary>
+public sealed class GetAllFilterValueTests : IDisposable
+{
+    private readonly TranslationDb _db = new();
+
+    public void Dispose() => _db.Dispose();
+
+    public static TheoryData<string> Deserializers => ["newtonsoft", "stj", "stj-prime-converter"];
+
+    private static PrimeTableMetaData Parse(string deserializer, string filters)
+    {
+        string json = $$"""{ "first": 0, "rows": 10, "sortField": "key", "sortOrder": 1, "filters": {{{filters}}} }""";
+
+        return deserializer switch
+        {
+            "newtonsoft" => JsonConvert.DeserializeObject<PrimeTableMetaData>(json)!,
+            "stj" => System.Text.Json.JsonSerializer.Deserialize<PrimeTableMetaData>(json)!,
+            _ => System.Text.Json.JsonSerializer.Deserialize<PrimeTableMetaData>(
+                json, new JsonSerializerOptions { Converters = { new PrimeTableMetaConverter() } })!
+        };
+    }
+
+    private async Task<string[]> KeysAsync(string deserializer, string filters)
+    {
+        var result = await _db.Service.GetAllAsync(Parse(deserializer, filters), null);
+
+        Assert.True(result.IsSuccess, string.Join("; ", result.Errors.Select(e => e.ErrorMessage)));
+
+        return result.Result!.Items.Select(t => t.Key).ToArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Json_number_compares_with_int_property(string deserializer)
+    {
+        Assert.Equal(["beta", "gamma"],
+            await KeysAsync(deserializer, """ "languageId": { "value": 2, "matchMode": "lessThan" } """));
+        Assert.Equal(["abc", "alpha"],
+            await KeysAsync(deserializer, """ "languageId": { "value": 2, "matchMode": "equals" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Json_number_compares_with_nullable_int_property(string deserializer)
+    {
+        Assert.Equal(["abc", "gamma"],
+            await KeysAsync(deserializer, """ "rank": { "value": 2, "matchMode": "greaterThanOrEqual" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task Integral_json_number_with_decimal_point_is_accepted(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha"],
+            await KeysAsync(deserializer, """ "languageId": { "value": 2.0, "matchMode": "equals" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task In_filter_with_json_array(string deserializer)
+    {
+        Assert.Equal(["abc", "beta"],
+            await KeysAsync(deserializer, """ "rank": { "value": [1, 2], "matchMode": "in" } """));
+    }
+
+    [Theory]
+    [MemberData(nameof(Deserializers))]
+    public async Task String_filter_still_works(string deserializer)
+    {
+        Assert.Equal(["abc", "alpha"],
+            await KeysAsync(deserializer, """ "key": { "value": "a", "matchMode": "startsWith" } """));
+    }
+
+    [Theory]
+    [InlineData(""" "languageId": { "value": "abc", "matchMode": "equals" } """)]
+    [InlineData(""" "languageId": { "value": 1.5, "matchMode": "lessThan" } """)]
+    [InlineData(""" "languageId": { "value": 1, "matchMode": "startsWith" } """)]
+    [InlineData(""" "rank": { "value": "x", "matchMode": "in" } """)]
+    public async Task Unconvertible_value_or_inapplicable_match_mode_returns_bad_request(string filters)
+    {
+        foreach (string deserializer in new[] { "newtonsoft", "stj", "stj-prime-converter" })
+        {
+            var result = await _db.Service.GetAllAsync(Parse(deserializer, filters), null);
+
+            Assert.Equal(400, result.StatusCode);
+            Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
+        }
+    }
+}

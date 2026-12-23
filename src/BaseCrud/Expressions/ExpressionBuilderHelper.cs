@@ -28,7 +28,7 @@ public static class ExpressionBuilderHelper
 
         foreach ((string? original, bool _) in sortingExpressionArgs)
         {
-            if (typeof(TEntity).GetProperty(original) is null)
+            if (!expressionBuilder.TryResolveProperty(original, out _))
                 throw new ArgumentException($"Property {original} not found in {typeof(TEntity).Name}");
         }
 

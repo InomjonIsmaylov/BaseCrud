@@ -1,5 +1,4 @@
 ﻿using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Reflection;
 using BaseCrud.Internal;
 
@@ -18,12 +17,7 @@ public class ExpressionBuilder<TEntity>
     {
         ArgumentNullException.ThrowIfNull(filterValue, nameof(filterValue));
 
-        ConstantExpression constant = Expression.Constant(filterValue);
-
-        PropertyInfo? prop = _entityType.GetProperty(propertyName);
-
-        if (prop is null)
-            throw new ArgumentException($"Property {propertyName} not found in {typeof(TEntity).Name}");
+        PropertyInfo prop = ResolvePropertyOrThrow(propertyName);
 
         // ReSharper disable once ConvertIfStatementToReturnStatement
         if (CustomPropertyFilteringDefined(prop, filterValue, constraint, out Expression<Func<TEntity, bool>>? result))
@@ -31,8 +25,24 @@ public class ExpressionBuilder<TEntity>
             return result;
         }
 
-        return DefaultPropertyFiltering(propertyName, constraint, constant);
+        return DefaultPropertyFiltering(prop, constraint, filterValue);
     }
+
+    /// <summary>
+    /// Resolves a field name to a public instance property of <typeparamref name="TEntity"/>, ignoring case.
+    /// An exact-case match wins; a name matching several properties only case-insensitively does not resolve.
+    /// </summary>
+    public bool TryResolveProperty(string propertyName, [NotNullWhen(true)] out PropertyInfo? property)
+    {
+        property = PropertyNameResolver.Resolve(_entityType, propertyName);
+
+        return property is not null;
+    }
+
+    private PropertyInfo ResolvePropertyOrThrow(string propertyName)
+        => TryResolveProperty(propertyName, out PropertyInfo? property)
+            ? property
+            : throw new ArgumentException($"Property {propertyName} not found in {typeof(TEntity).Name}");
 
     public Expression<Func<TEntity, bool>> BuildRuleExpression(string ruleName)
     {
@@ -61,26 +71,7 @@ public class ExpressionBuilder<TEntity>
             throw new InvalidOperationException(
                 $"Rule filter with the name {ruleName} not defined for an entity of type {_entityType.Name}");
 
-        Type filterValueType = filterValue.GetType();
-
-        ConstantExpression filterExpression;
-
-        if (filterValueType != ruleTyped.FilterParam.Type)
-        {
-            object? convertedValue = Convert.ChangeType(filterValue, ruleTyped.FilterParam.Type, CultureInfo.CurrentCulture);
-
-            if (convertedValue is null)
-            {
-                throw new InvalidOperationException(
-                    $"type of filter value {filterValueType} can not be cast to type {ruleTyped.FilterParam.Type}");
-            }
-
-            filterExpression = Expression.Constant(convertedValue, ruleTyped.FilterParam.Type);
-        }
-        else
-        {
-            filterExpression = Expression.Constant(filterValue, ruleTyped.FilterParam.Type);
-        }
+        ConstantExpression filterExpression = ConvertedConstant(filterValue, ruleTyped.FilterParam.Type, $"rule filter {ruleName}");
 
         LambdaExpression actual = Expression.Lambda(
             ruleTyped.Body,
@@ -100,7 +91,7 @@ public class ExpressionBuilder<TEntity>
 
     public Expression<Func<TEntity, object>> BuildSortExpression(string propertyName)
     {
-        MemberExpression property = Expression.Property(_parameterExpression, propertyName);
+        MemberExpression property = Expression.Property(_parameterExpression, ResolvePropertyOrThrow(propertyName));
 
         return Expression.Lambda<Func<TEntity, object>>(Expression.Convert(property, typeof(object)), _parameterExpression);
     }
@@ -128,26 +119,8 @@ public class ExpressionBuilder<TEntity>
             expressionWith2Params.FilterParam
         );
 
-        Type filterValueType = filterValue.GetType();
-
-        ConstantExpression filterExpression;
-
-        if (filterValueType != expressionWith2Params.FilterParam.Type)
-        {
-            object? convertedValue = Convert.ChangeType(filterValue, expressionWith2Params.FilterParam.Type, CultureInfo.CurrentCulture);
-
-            if (convertedValue is null)
-            {
-                throw new InvalidOperationException(
-                    $"type of filter filterValue {filterValueType} can not be cast to type {expressionWith2Params.FilterParam.Type}");
-            }
-
-            filterExpression = Expression.Constant(convertedValue, expressionWith2Params.FilterParam.Type);
-        }
-        else
-        {
-            filterExpression = Expression.Constant(filterValue, expressionWith2Params.FilterParam.Type);
-        }
+        ConstantExpression filterExpression =
+            ConvertedConstant(filterValue, expressionWith2Params.FilterParam.Type, $"property {prop.Name}");
 
         Expression<Func<TEntity, bool>> predicate = Expression.Lambda<Func<TEntity, bool>>
         (
@@ -160,33 +133,70 @@ public class ExpressionBuilder<TEntity>
         return true;
     }
 
-    private Expression<Func<TEntity, bool>> DefaultPropertyFiltering(string propertyName, ExpressionConstraintsEnum constraint,
-        ConstantExpression constant)
+    private Expression<Func<TEntity, bool>> DefaultPropertyFiltering(PropertyInfo prop, ExpressionConstraintsEnum constraint,
+        object filterValue)
     {
-        MemberExpression property = Expression.Property(_parameterExpression, propertyName);
+        MemberExpression property = Expression.Property(_parameterExpression, prop);
 
-        Expression expression = constraint.Name switch
+        Type type = prop.PropertyType;
+
+        ConstantExpression Constant() => ConvertedConstant(filterValue, type, $"property {prop.Name}");
+
+        Expression expression;
+
+        try
         {
-            nameof(ExpressionConstraintsEnum.StartsWith) => Expression.Call(property, "StartsWith", null, constant),
-            nameof(ExpressionConstraintsEnum.EndsWith) => Expression.Call(property, "EndsWith", null, constant),
-            nameof(ExpressionConstraintsEnum.Contains) => Expression.Call(property, "Contains", null, constant),
-            nameof(ExpressionConstraintsEnum.Equals) => Expression.Equal(property, constant),
-            nameof(ExpressionConstraintsEnum.NotEquals) => Expression.NotEqual(property, constant),
-            nameof(ExpressionConstraintsEnum.GreaterThan) => Expression.GreaterThan(property, constant),
-            nameof(ExpressionConstraintsEnum.GreaterThanOrEqual) => Expression.GreaterThanOrEqual(property, constant),
-            nameof(ExpressionConstraintsEnum.LessThan) => Expression.LessThan(property, constant),
-            nameof(ExpressionConstraintsEnum.LessThanOrEqual) => Expression.LessThanOrEqual(property, constant),
-            nameof(ExpressionConstraintsEnum.In) => Expression.Call(typeof(List<object>), "Contains", null, constant),
-            nameof(ExpressionConstraintsEnum.NotIn) => Expression.Not(Expression.Call(typeof(List<object>), "Contains", null, constant)),
-            nameof(ExpressionConstraintsEnum.IsNull) => Expression.Equal(property, Expression.Constant(null)),
-            nameof(ExpressionConstraintsEnum.IsNotNull) => Expression.NotEqual(property, Expression.Constant(null)),
-            nameof(ExpressionConstraintsEnum.IsEmpty) => Expression.Call(typeof(string), "IsNullOrEmpty", null, property),
-            nameof(ExpressionConstraintsEnum.IsNotEmpty) => Expression.Not(Expression.Call(typeof(string), "IsNullOrEmpty", null, property)),
-            nameof(ExpressionConstraintsEnum.After) => Expression.GreaterThan(property, constant),
-            nameof(ExpressionConstraintsEnum.Before) => Expression.LessThan(property, constant),
-            _ => throw new ArgumentOutOfRangeException(nameof(constraint), constraint, null)
-        };
+            expression = constraint.Name switch
+            {
+                nameof(ExpressionConstraintsEnum.StartsWith) => Expression.Call(property, "StartsWith", null, Constant()),
+                nameof(ExpressionConstraintsEnum.EndsWith) => Expression.Call(property, "EndsWith", null, Constant()),
+                nameof(ExpressionConstraintsEnum.Contains) => Expression.Call(property, "Contains", null, Constant()),
+                nameof(ExpressionConstraintsEnum.Equals) => Expression.Equal(property, Constant()),
+                nameof(ExpressionConstraintsEnum.NotEquals) => Expression.NotEqual(property, Constant()),
+                nameof(ExpressionConstraintsEnum.GreaterThan) => Expression.GreaterThan(property, Constant()),
+                nameof(ExpressionConstraintsEnum.GreaterThanOrEqual) => Expression.GreaterThanOrEqual(property, Constant()),
+                nameof(ExpressionConstraintsEnum.LessThan) => Expression.LessThan(property, Constant()),
+                nameof(ExpressionConstraintsEnum.LessThanOrEqual) => Expression.LessThanOrEqual(property, Constant()),
+                nameof(ExpressionConstraintsEnum.In) => InExpression(property, prop, filterValue),
+                nameof(ExpressionConstraintsEnum.NotIn) => Expression.Not(InExpression(property, prop, filterValue)),
+                nameof(ExpressionConstraintsEnum.IsNull) => Expression.Equal(property, NullConstant(type)),
+                nameof(ExpressionConstraintsEnum.IsNotNull) => Expression.NotEqual(property, NullConstant(type)),
+                nameof(ExpressionConstraintsEnum.IsEmpty) => Expression.Call(typeof(string), "IsNullOrEmpty", null, property),
+                nameof(ExpressionConstraintsEnum.IsNotEmpty) => Expression.Not(Expression.Call(typeof(string), "IsNullOrEmpty", null, property)),
+                nameof(ExpressionConstraintsEnum.After) => Expression.GreaterThan(property, Constant()),
+                nameof(ExpressionConstraintsEnum.Before) => Expression.LessThan(property, Constant()),
+                _ => throw new ArgumentOutOfRangeException(nameof(constraint), constraint, null)
+            };
+        }
+        catch (Exception e) when (e is InvalidOperationException
+                                      or ArgumentException and not InvalidFilterValueException and not ArgumentOutOfRangeException)
+        {
+            throw new InvalidFilterValueException(
+                $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {type.Name}", e);
+        }
 
         return Expression.Lambda<Func<TEntity, bool>>(expression, _parameterExpression);
     }
+
+    private static MethodCallExpression InExpression(MemberExpression property, PropertyInfo prop, object filterValue)
+    {
+        if (!FilterValueConverter.TryConvertMany(filterValue, prop.PropertyType, out Array values))
+            throw new InvalidFilterValueException(
+                $"Filter value for property {prop.Name} must be a list of {prop.PropertyType.Name} values");
+
+        return Expression.Call(
+            typeof(Enumerable), nameof(Enumerable.Contains), [prop.PropertyType],
+            Expression.Constant(values), property);
+    }
+
+    private static ConstantExpression NullConstant(Type type)
+        => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null
+            ? Expression.Constant(null, type)
+            : Expression.Constant(null);
+
+    private static ConstantExpression ConvertedConstant(object? filterValue, Type type, string target)
+        => FilterValueConverter.TryConvert(filterValue, type, out object? converted)
+            ? Expression.Constant(converted, type)
+            : throw new InvalidFilterValueException(
+                $"Filter value '{filterValue}' for {target} can not be converted to {type.Name}");
 }

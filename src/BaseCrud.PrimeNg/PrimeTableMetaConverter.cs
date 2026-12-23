@@ -29,6 +29,8 @@ public class FilterMetadataConverter : JsonConverter<FilterMetadata>
             { ValueKind: JsonValueKind.String } when DateTime.TryParse(rawText, CultureInfo.CurrentCulture,
                 out DateTime resultDateTime) => resultDateTime,
             { ValueKind: JsonValueKind.String } => jsonElement.GetString(),
+            // Element types are only known once the filtered property is resolved; BaseCrud converts them then.
+            { ValueKind: JsonValueKind.Array } => jsonElement,
             _ => throw new ArgumentOutOfRangeException(nameof(typeToConvert))
         };
 
