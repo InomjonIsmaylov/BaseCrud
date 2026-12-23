@@ -20,6 +20,8 @@ All methods live on `ICrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>` (imp
 | `GetByIdAsync(id, user)` / `GetByIdAsync<TResult>(id, user)` | `ServiceResult<TDtoFull?>` / `<TResult?>` | details |
 | `GetEntityByIdAsync(id, user)` | `ServiceResult<TEntity?>` | internal use |
 
+On **`ICrudService`**, both `GetListAsync` overloads take a **non-nullable** `IUserProfile<TUserKey> userProfile` (unlike `GetAllAsync` and most other reads, which accept `IUserProfile<TUserKey>?`).
+
 **Missing row:** `GetByIdAsync` → **`404`** `db.not-found-by-id`. `GetEntityByIdAsync` → **`204 No Content`** with a `null` entity (implicit conversion from `null`).
 
 **Invalid `int` id:** `GetByIdAsync` / `GetEntityByIdAsync` with `int` id below `1` → **`400`** `validation.id.error` (default `IdValidationServiceError` key).

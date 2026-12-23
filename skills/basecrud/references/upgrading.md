@@ -21,7 +21,7 @@ Read `CHANGELOG.md` in the BaseCrud repo for full detail. Summary by version:
 await service.PatchUpdateAsync(id, s => { s.SetProperty(x => x.Name, "foo"); }, user);
 ```
 
-Consumers staying on **net8.0** keep using the last **8.x** BaseCrud line on NuGet (package major tracks .NET major).
+Consumers staying on **net8.0** are unaffected: NuGet resolves by target framework and continues to serve them **2.0.0** (per commit `07b1637`).
 
 ## 10.0.1
 

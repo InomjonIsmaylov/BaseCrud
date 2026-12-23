@@ -25,15 +25,29 @@ On **10.2.x**, `customAction` is accepted and applied on:
 
 Runs after filters/global search (on `GetAllAsync`) and before count/paging. On `GetByIdAsync` / `GetEntityByIdAsync`, the base query is already restricted to `Id`; `customAction` further narrows the row (out of scope → no row).
 
-**`DeactivateByIdAsync` (since 10.2.0):** if `customAction` is set and the id is not in the scoped query, the call returns **`404`** `db.not-found-by-id` and the row is **not** deactivated.
+**`DeactivateByIdAsync` (since 10.2.0):** the **`customAction` scope check runs first** (over untracked `DbSet`, including **deactivated** rows), **before** `CheckUpdateValidityAsync`. If the id is not in the scoped query, the call returns **`404`** `db.not-found-by-id` and the row is **not** deactivated — same response as a missing id, including when the row exists but is outside the scope.
 
-**Writes have no `customAction`.** Enforce the same scope before insert/update/patch by loading through a read with the same `customAction`, then fail if the row is missing:
+**Writes have no `customAction`.**
+
+- **Insert:** there is no row to load — set or verify ownership on the incoming DTO/entity (e.g. assign `CreatedBy` from `userProfile.UserName` in an `InsertAsync` override) before calling `base.InsertAsync`.
+- **Update:** scope with a read using the same `customAction`, then fail if the row is missing:
 
 ```csharp
 static ValueTask<IQueryable<Order>> OwnerScope(
     CrudActionContext<Order, Guid, int> ctx) =>
     ValueTask.FromResult(
         ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName));
+
+public override async Task<ServiceResult<OrderDetailsDto>> InsertAsync(
+    OrderDetailsDto entity,
+    IUserProfile<int>? userProfile,
+    CancellationToken cancellationToken = default)
+{
+    if (userProfile is null || entity.SellerId != userProfile.Id)
+        return BadRequest(new ValidationServiceError("Cannot insert for another seller", "order.seller-mismatch"));
+
+    return await base.InsertAsync(entity, userProfile, cancellationToken);
+}
 
 public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
     OrderDetailsDto entity,
@@ -52,6 +66,8 @@ public override async Task<ServiceResult<OrderDetailsDto>> UpdateAsync(
 ```
 
 (`GetEntityByIdAsync` returns **`204`** when no row matches; `TryGetResult` is still `true`, so test the entity for `null`. `GetByIdAsync` returns **`404`** for the same case if you prefer.)
+
+**JSON Patch** — see §5; scope must run **before** `PatchUpdateAsync` (an `UpdateAsync` override does not run until after the patch is applied).
 
 Per-call scoping example:
 
@@ -206,14 +222,37 @@ public override async Task<ServiceResult<ProductDetailsDto>> InsertAsync(
 
 ### 5. JSON Patch and bulk patch
 
-`PatchUpdateAsync(id, JsonPatchDocument<TDtoFull>, user)` (on `IEfCrudService` / `BaseCrudService`):
+`PatchUpdateAsync` overloads are **not `virtual`**. JSON `PatchUpdateAsync(id, JsonPatchDocument<TDtoFull>, user)` loads the entity, maps to the DTO, runs **`patch.ApplyTo`**, then calls **`UpdateAsync`**. That means:
 
-- Supported operations: `add`, `remove`, `replace`, `test`.
-- `move` / `copy` and any op targeting `/id` are rejected → `validation.jsonPatch.unsupportedOperation`, `validation.jsonPatch.idImmutable`.
-- Apply failures → `validation.jsonPatch.applyFailed`.
-- Patch applies to the DTO, then flows through `UpdateMappingToEntity` and `UpdateAsync`.
+- An **`UpdateAsync` override does not protect PATCH** — authorization, ownership, and business rules in that override run only **after** the patch document is applied. A failing **`test`** operation can still reveal current field values.
+- Run the same **scope/ownership check before** calling `PatchUpdateAsync` — typically in the controller, Minimal API endpoint, or a dedicated wrapper method on your service (not by overriding `PatchUpdateAsync` on `BaseCrudService`):
 
-**Setter-based** `PatchUpdateAsync` (`Action<UpdateSettersBuilder<TEntity>>`) uses EF `ExecuteUpdate` on the entity set. It does **not** run `UpdateMappingToEntity` or your `UpdateAsync` overrides (no DTO-level validation unless you wrap the call).
+```csharp
+static ValueTask<IQueryable<Order>> OwnerScope(
+    CrudActionContext<Order, Guid, int> ctx) =>
+    ValueTask.FromResult(
+        ctx.Queryable.Where(o => o.CreatedBy == ctx.UserProfile!.UserName));
+
+[HttpPatch("{id}")]
+public async Task<IActionResult> Patch(
+    Guid id,
+    [FromBody] JsonPatchDocument<OrderDetailsDto> patch,
+    CancellationToken ct)
+{
+    ServiceResult<Order?> scoped = await service.GetEntityByIdAsync(
+        id, UserProfile, customAction: OwnerScope, cancellationToken: ct);
+
+    scoped.TryGetResult(out Order? row);
+    if (row is null)
+        return NotFound();
+
+    return (await service.PatchUpdateAsync(id, patch, UserProfile, ct)).ToActionResult();
+}
+```
+
+Supported operations: `add`, `remove`, `replace`, `test`. `move` / `copy` and any op targeting `/id` are rejected → `validation.jsonPatch.unsupportedOperation`, `validation.jsonPatch.idImmutable`. Apply failures → `validation.jsonPatch.applyFailed`. After apply, the patched DTO flows through `UpdateMappingToEntity` and `UpdateAsync`.
+
+**Setter-based** `PatchUpdateAsync` (`Action<UpdateSettersBuilder<TEntity>>`) uses EF `ExecuteUpdate` on the entity set. It does **not** run `UpdateMappingToEntity` or your `UpdateAsync` overrides (no DTO-level validation unless you wrap the call). Scope those the same way before calling.
 
 ```csharp
 await service.PatchUpdateAsync(id, s => { s.SetProperty(p => p.Price, 10m); }, user);
