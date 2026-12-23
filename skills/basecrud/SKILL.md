@@ -1,6 +1,6 @@
 ---
 name: basecrud
-description: Use when a .NET project references BaseCrud, BaseCrud.Abstractions, BaseCrud.EntityFrameworkCore, BaseCrud.PrimeNg or BaseCrud.ALL, or when asked to add CRUD for an entity, add DTOs or IDtoMapping, query with PrimeTableMetaData, filter/sort/page data, override BaseCrudService behavior, handle ServiceResult errors, or upgrade BaseCrud. Also use in a frontend (Angular/PrimeNG) that calls a BaseCrud API - lazy p-table, TableLazyLoadEvent, building filters/sorting/paging requests, showing BaseCrud error keys.
+description: Use when a .NET project references BaseCrud packages (BaseCrud, BaseCrud.Abstractions, BaseCrud.EntityFrameworkCore, BaseCrud.PrimeNg, or BaseCrud.ALL), or when asked to add BaseCrud CRUD for an entity, DTOs and IDtoMapping, query with BaseCrud PrimeTableMetaData, filter/sort/page data through BaseCrud GetAllAsync, override BaseCrudService behavior, handle BaseCrud ServiceResult errors, or upgrade BaseCrud. Also use in a frontend (Angular/PrimeNG) that calls a BaseCrud API — lazy p-table, TableLazyLoadEvent, building filters/sorting/paging requests, showing BaseCrud error keys.
 ---
 
 # BaseCrud
@@ -9,9 +9,13 @@ Written for **BaseCrud 10.2.x**.
 
 ## 0. Which side am I on?
 
-- Frontend project (`angular.json`, or `primeng` in `package.json`) → read `references/frontend.md` and stop here.
-- Otherwise you are on the backend. Find the BaseCrud package version in the `.csproj`
-  (`BaseCrud.ALL` or `BaseCrud.*`). If it is not 10.2.x, read `references/upgrading.md` first.
+Decide from **what the task changes**, not only which files exist in the repo:
+
+- Work is UI-only (Angular/PrimeNG components, services, `p-table`, filter UI) → read `references/frontend.md`.
+- Work is API/backend-only (entities, services, endpoints, EF) → backend path below.
+- Full-stack (same repo has both a `.csproj` and `angular.json` / `primeng`, and the task touches both) → read **both** references; start with backend (`setup.md` / `add-crud-feature.md`), then `frontend.md`.
+
+**Backend path:** find the BaseCrud package version in the `.csproj` (`BaseCrud.ALL` or `BaseCrud.*`). If it is not 10.2.x, read `references/upgrading.md` first.
 
 ## Mental model
 
@@ -54,9 +58,14 @@ Copy-ready code is in `templates/` (replace `{{Namespace}}`, `{{Entity}}`, `{{En
 4. `UpdateMappingToEntity` must copy `Id`, `Active`, the audit fields and every field the DTO does not own from `entity`.
 5. Always check `ServiceResult` (`TryGetResult`, `IsSuccess`, `StatusCode`, `Errors`); never assume success.
 6. Prefer a `customAction` over overriding; prefer overriding a public `virtual` method over reimplementing.
-   Protected helpers and `DeactivateByIdAsync` are not virtual — compose them.
-7. Sort/filter field names are case-insensitive. Unknown fields, unconvertible values, unknown match modes and unknown
-   rules return `400` with a `validation.datatable.*` key, not an exception.
+   On `BaseCrudService`, the public **virtual** entry points are the read/write methods through `UpdateAsync` (including all
+   `GetAllAsync`, `GetListAsync`, `GetByIdAsync`, `InsertAsync`, and `UpdateAsync` overloads). **`PatchUpdateAsync` and
+   `DeactivateByIdAsync` are not virtual** — wrap or add methods instead. Protected helpers (`GetQuery`, `HandleGetAllQueryAsync`,
+   `CheckInsertValidity`, etc.) are also not virtual — compose them.
+7. Sort/filter field names are case-insensitive. On **`GetAllAsync`**, unknown fields, unconvertible filter values (after
+   coercion), unknown match modes, and unknown rules return **`400`** with a `validation.datatable.*` key — not an exception.
+   Calling **`ExpressionBuilder.BuildFilterExpression`** or **`GetQuery`** yourself bypasses that validation: unknown match mode
+   throws **`InvalidFilterValueException`**; unknown rule throws **`InvalidOperationException`**.
 8. Filters work on **entity** properties. Anything else the frontend needs must be a named rule (`AddRule`).
 
 ## Verify

@@ -48,7 +48,9 @@
    });
    ```
 
-   `AddNewtonsoftJson` requires package `Microsoft.AspNetCore.Mvc.NewtonsoftJson`. With it, MVC uses Newtonsoft for all JSON bodies, which BaseCrud supports.
+   `AddNewtonsoftJson` requires package `Microsoft.AspNetCore.Mvc.NewtonsoftJson`. With it, **MVC uses Newtonsoft for all controller JSON bodies**, so the System.Text.Json converters in `AddJsonOptions` do **not** apply to controller actions — BaseCrud still deserializes `PrimeTableMetaData` correctly under Newtonsoft (see `GetAllFilterValueTests` deserializer `"newtonsoft"`). **Minimal APIs** use `ConfigureHttpJsonOptions` (STJ); register the converters there.
+
+   Controller projects that use `templates/Controller.cs.txt` (JSON Patch `PATCH`) should call `.AddNewtonsoftJson()` on `AddControllers()`.
 
 6. **Authorization:** endpoint templates use `[Authorize]` and `.RequireAuthorization()`. Configure `AddAuthentication(...)` with the project's scheme, `AddAuthorization()`, and `app.UseAuthentication(); app.UseAuthorization();` — otherwise protected endpoints return 401 or fail at runtime. If the project has no auth yet, ask the user; do not remove the attributes silently. `CurrentUser.From` reads `ClaimTypes.NameIdentifier`; adjust to match the issuer's claims.
 
@@ -76,9 +78,11 @@ builder.Services.AddControllers()
     {
         o.JsonSerializerOptions.Converters.Add(new FilterMetadataConverter());
         o.JsonSerializerOptions.Converters.Add(new PrimeTableMetaConverter());
-    });
+    })
+    .AddNewtonsoftJson(); // required for Controller PATCH + JsonPatchDocument; package Microsoft.AspNetCore.Mvc.NewtonsoftJson
 
-builder.Services.AddAuthentication(/* scheme */).AddJwtBearer(/* ... */);
+builder.Services.AddAuthentication(/* scheme */)
+    .AddJwtBearer(/* ... */); // package Microsoft.AspNetCore.Authentication.JwtBearer when using JWT
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
@@ -95,7 +99,9 @@ Wire `CurrentUser.From(User)` (controllers) or `CurrentUser.From(ClaimsPrincipal
 - Registering `I{Entity}Service` / `{Entity}Service` manually → duplicate registrations and confusing lifetimes.
 - Omitting an assembly from `Assemblies` → `MissingDtoMappingException` at startup or service type not found in DI.
 - `IUserProfile<TUserKey>` key type does not match service `TUserKey` → compile error on `GetAllAsync` / other calls.
-- Calling `AddBaseCrudService` twice → duplicate singleton registry and duplicate service registrations.
+- Calling `AddBaseCrudService` twice with the **same assembly** that defines `IFilterExpression<T>` types →
+  `CustomFilterExpressionsHandler` registers filters with `Dictionary.Add` and **throws** on the second scan (duplicate entity key).
+  You also get duplicate scoped CRUD registrations and a second `IDtoMappingRegistry` singleton attempt — call it once.
 
 ## Verify
 

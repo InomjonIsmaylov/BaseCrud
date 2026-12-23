@@ -6,11 +6,17 @@ The user asks to add CRUD or an API for entity **X** (list/query, get-by-id, ins
 
 ## Steps
 
+**Prerequisites** (once per project, before entity scaffolding):
+
+- Reuse an existing `CurrentUser` or copy `templates/UserProfile.cs.txt`; set `{{UserKey}}` to match service `TUserKey`.
+- Reuse or copy `templates/ServiceResultHttpExtensions.cs.txt` once per project; add `using`s if its namespace differs from your endpoints/controllers.
+- Confirm authentication and authorization are configured per `references/setup.md`. Endpoint templates use `[Authorize]` and `.RequireAuthorization()`.
+
 0. **Pick the key type** → placeholder `{{Key}}` (`int`, `long`, `Guid`, or any `struct` implementing `IEquatable<T>`). Templates use the five-parameter form `BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUserKey>`, which works for every key. Shorter overloads exist when `TKey` and `TUserKey` are `int` (`EntityBase`, `IDataTransferObject<TEntity>`, `IDtoMapping<TEntity, TDto>`, `IEfCrudService<TEntity, TDto, TDtoFull>`, `BaseCrudService<TEntity, TDto, TDtoFull>`). Match what the project already uses.
 
 1. **Entity** — from `templates/Entity.cs.txt` (`EntityBase<{{Key}}>`: `Id`, `Active`, `CreatedBy`, `CreatedDate`, `LastModifiedBy`, `LastModifiedDate` plus your fields).
 
-2. **DTOs** — from `templates/Dtos.cs.txt`: `{{Entity}}Dto` for tables/lists, `{{Entity}}DetailsDto` for get-by-id and insert/update bodies. Single-DTO variant: use the same type for `TDto` and `TDtoFull` and implement one mapping interface pair.
+2. **DTOs** — from `templates/Dtos.cs.txt`: `{{Entity}}Dto` for tables/lists, `{{Entity}}DetailsDto` for get-by-id and insert/update bodies. Single-DTO variant: use the same type for `TDto` and `TDtoFull` and implement **`IDtoMapping<TEntity, TDto, TKey>` once** (one mapping class, one interface).
 
 3. **Mapping** — from `templates/DtoMappings.cs.txt`. Use explicit interface implementations; both `IDtoMapping<…>` interfaces declare the same property names.
 
@@ -136,10 +142,11 @@ Also copy `ProductDto`, `ProductDetailsDto`, `IProductService`, `ProductService`
 - Manual `services.AddScoped<IProductService, ProductService>()` → duplicates `AddBaseCrudService` registration.
 - Missing `DbSet<Product>` → failures when the service queries the entity.
 - Controller `PATCH` without `AddNewtonsoftJson()` → model binding fails for `JsonPatchDocument`.
-- Insert with wrong id: `Guid` keys must be `Guid.Empty`, `int` keys must be `0`; otherwise `validation.id.*` errors (`validation.id.empty-guid`, `validation.id.is-zero`, etc.).
+- Wrong id on insert/update: `CheckInsertValidity` rejects insert when `Guid` is not `Guid.Empty` (`validation.id.empty-guid`) or `int` is not `0` (`validation.id.not-zero`); other key types must be `default` (`validation.id.invalid-id-should-be-default`). **`UpdateAsync`** with `int` id `0` returns `validation.id.is-zero`. The stock template `InsertMappingToEntity` expressions do **not** copy `Id` from the DTO, so these errors usually mean a custom mapping set `Id` on insert or the client sent a non-default id in the body.
 
 ## Verify
 
 1. `dotnet build`
 2. Start the app (mapping validation runs at startup).
-3. `POST /api/{{Entities}}` with a valid `{{Entity}}DetailsDto` body, then `POST /api/{{Entities}}/query` with `{ "first": 0, "rows": 10 }` — expect `200` and the new row in `items`.
+3. Call endpoints with a **valid auth token** (or test auth handler); unauthenticated calls get **401** because of `[Authorize]` / `.RequireAuthorization()`.
+4. `POST /api/{{Entities}}` with a valid `{{Entity}}DetailsDto` body, then `POST /api/{{Entities}}/query` with `{ "first": 0, "rows": 10 }` — expect `200` and the new row in `items`.
