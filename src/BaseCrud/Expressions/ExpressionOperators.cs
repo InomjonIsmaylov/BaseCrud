@@ -10,6 +10,34 @@ public class ExpressionBuilder<TEntity>
 
     private readonly Type _entityType = typeof(TEntity);
 
+    private readonly LambdaExpression? _projection;
+
+    private readonly Lazy<ProjectionFields>? _projectionFields;
+
+    /// <summary>
+    /// Whether the default text comparisons ignore case. Custom filters and rules are used as written.
+    /// </summary>
+    public bool IgnoreCase { get; init; }
+
+    public ExpressionBuilder()
+    {
+    }
+
+    /// <param name="projection">
+    /// DTO projection (<c>e => new Dto { ... }</c>) whose fields can be filtered and sorted in addition to the
+    /// properties of <typeparamref name="TEntity"/>. An entity property wins over a DTO field with the same name.
+    /// </param>
+    public ExpressionBuilder(LambdaExpression projection)
+    {
+        ArgumentNullException.ThrowIfNull(projection);
+
+        if (projection.Parameters.Count != 1 || projection.Parameters[0].Type != _entityType)
+            throw new ArgumentException($"Projection must take a single {_entityType.Name} parameter", nameof(projection));
+
+        _projection = projection;
+        _projectionFields = new Lazy<ProjectionFields>(() => new ProjectionFields(projection));
+    }
+
     public Expression<Func<TEntity, bool>> BuildFilterExpression(
         string propertyName,
         ExpressionConstraintsEnum constraint,
@@ -17,15 +45,13 @@ public class ExpressionBuilder<TEntity>
     {
         ArgumentNullException.ThrowIfNull(filterValue, nameof(filterValue));
 
-        PropertyInfo prop = ResolvePropertyOrThrow(propertyName);
-
-        // ReSharper disable once ConvertIfStatementToReturnStatement
-        if (CustomPropertyFilteringDefined(prop, filterValue, constraint, out Expression<Func<TEntity, bool>>? result))
+        if (TryResolveProperty(propertyName, out PropertyInfo? prop)
+            && CustomPropertyFilteringDefined(prop, filterValue, constraint, out Expression<Func<TEntity, bool>>? result))
         {
             return result;
         }
 
-        return DefaultPropertyFiltering(prop, constraint, filterValue);
+        return DefaultFiltering(ResolveFieldOrThrow(propertyName), prop?.Name ?? propertyName, constraint, filterValue);
     }
 
     /// <summary>
@@ -47,10 +73,26 @@ public class ExpressionBuilder<TEntity>
     public bool HasRuleFilter(string ruleName)
         => CustomFilterExpressionsHandler.GetTypedRule(_entityType, ruleName) is not null;
 
-    private PropertyInfo ResolvePropertyOrThrow(string propertyName)
-        => TryResolveProperty(propertyName, out PropertyInfo? property)
-            ? property
-            : throw new ArgumentException($"Property {propertyName} not found in {typeof(TEntity).Name}");
+    /// <summary>
+    /// Whether <paramref name="fieldName"/> can be filtered and sorted: a property of <typeparamref name="TEntity"/>
+    /// or a field of the DTO projection this builder was created with. Case is ignored.
+    /// </summary>
+    public bool HasField(string fieldName)
+        => TryResolveProperty(fieldName, out _) || _projectionFields?.Value.Resolve(fieldName) is not null;
+
+    private Expression ResolveFieldOrThrow(string fieldName)
+    {
+        if (TryResolveProperty(fieldName, out PropertyInfo? property))
+            return Expression.Property(_parameterExpression, property);
+
+        if (_projectionFields?.Value.Resolve(fieldName) is { } projected)
+            return new ParameterReplacer(new Dictionary<ParameterExpression, Expression>
+            {
+                [_projection!.Parameters[0]] = _parameterExpression
+            }).Visit(projected);
+
+        throw new ArgumentException($"Property {fieldName} not found in {typeof(TEntity).Name}");
+    }
 
     public Expression<Func<TEntity, bool>> BuildRuleExpression(string ruleName)
     {
@@ -111,9 +153,9 @@ public class ExpressionBuilder<TEntity>
 
     public Expression<Func<TEntity, object>> BuildSortExpression(string propertyName)
     {
-        MemberExpression property = Expression.Property(_parameterExpression, ResolvePropertyOrThrow(propertyName));
+        Expression field = ResolveFieldOrThrow(propertyName);
 
-        return Expression.Lambda<Func<TEntity, object>>(Expression.Convert(property, typeof(object)), _parameterExpression);
+        return Expression.Lambda<Func<TEntity, object>>(Expression.Convert(field, typeof(object)), _parameterExpression);
     }
 
     private bool CustomPropertyFilteringDefined(
@@ -145,14 +187,27 @@ public class ExpressionBuilder<TEntity>
         return true;
     }
 
-    private Expression<Func<TEntity, bool>> DefaultPropertyFiltering(PropertyInfo prop, ExpressionConstraintsEnum constraint,
+    private Expression<Func<TEntity, bool>> DefaultFiltering(
+        Expression property,
+        string name,
+        ExpressionConstraintsEnum constraint,
         object filterValue)
     {
-        MemberExpression property = Expression.Property(_parameterExpression, prop);
+        Type type = property.Type;
 
-        Type type = prop.PropertyType;
+        bool ignoreCase = IgnoreCase && type == typeof(string) && IsTextComparison(constraint);
 
-        ConstantExpression Constant() => ConvertedConstant(filterValue, type, $"property {prop.Name}");
+        if (ignoreCase)
+            property = Expression.Call(property, nameof(string.ToLower), null);
+
+        ConstantExpression Constant()
+        {
+            ConstantExpression constant = ConvertedConstant(filterValue, type, $"property {name}");
+
+            return ignoreCase && constant.Value is string text
+                ? Expression.Constant(text.ToLowerInvariant())
+                : constant;
+        }
 
         Expression expression;
 
@@ -188,10 +243,10 @@ public class ExpressionBuilder<TEntity>
                     expression = Expression.LessThanOrEqual(property, Constant());
                     break;
                 case nameof(ExpressionConstraintsEnum.In):
-                    expression = InExpression(property, prop, filterValue);
+                    expression = InExpression(property, name, filterValue, ignoreCase);
                     break;
                 case nameof(ExpressionConstraintsEnum.NotIn):
-                    expression = Expression.Not(InExpression(property, prop, filterValue));
+                    expression = Expression.Not(InExpression(property, name, filterValue, ignoreCase));
                     break;
                 case nameof(ExpressionConstraintsEnum.IsNull):
                     expression = Expression.Equal(property, NullConstant(type));
@@ -213,7 +268,7 @@ public class ExpressionBuilder<TEntity>
                     break;
                 case nameof(ExpressionConstraintsEnum.DateIs):
                 {
-                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), type, name, constraint);
                     expression = next is null
                         ? Expression.GreaterThanOrEqual(property, start)
                         : Expression.AndAlso(
@@ -223,7 +278,7 @@ public class ExpressionBuilder<TEntity>
                 }
                 case nameof(ExpressionConstraintsEnum.DateIsNot):
                 {
-                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    (ConstantExpression start, ConstantExpression? next) = DateDayRange(Constant(), type, name, constraint);
                     bool nullable = Nullable.GetUnderlyingType(type) is not null;
                     Expression outsideRange = next is null
                         ? Expression.LessThan(property, start)
@@ -237,13 +292,13 @@ public class ExpressionBuilder<TEntity>
                 }
                 case nameof(ExpressionConstraintsEnum.DateBefore):
                 {
-                    (ConstantExpression start, _) = DateDayRange(Constant(), prop, constraint);
+                    (ConstantExpression start, _) = DateDayRange(Constant(), type, name, constraint);
                     expression = Expression.LessThan(property, start);
                     break;
                 }
                 case nameof(ExpressionConstraintsEnum.DateAfter):
                 {
-                    (_, ConstantExpression? next) = DateDayRange(Constant(), prop, constraint);
+                    (_, ConstantExpression? next) = DateDayRange(Constant(), type, name, constraint);
                     expression = next is null
                         ? Expression.Constant(false)
                         : Expression.GreaterThanOrEqual(property, next);
@@ -257,20 +312,32 @@ public class ExpressionBuilder<TEntity>
                                       or ArgumentException and not InvalidFilterValueException and not ArgumentOutOfRangeException)
         {
             throw new InvalidFilterValueException(
-                $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {type.Name}", e);
+                $"Match mode {constraint.Name} is not applicable to property {name} of type {type.Name}", e);
         }
 
         return Expression.Lambda<Func<TEntity, bool>>(expression, _parameterExpression);
     }
 
-    private static MethodCallExpression InExpression(MemberExpression property, PropertyInfo prop, object filterValue)
+    private static bool IsTextComparison(ExpressionConstraintsEnum constraint)
+        => constraint.Name is nameof(ExpressionConstraintsEnum.StartsWith)
+            or nameof(ExpressionConstraintsEnum.EndsWith)
+            or nameof(ExpressionConstraintsEnum.Contains)
+            or nameof(ExpressionConstraintsEnum.Equals)
+            or nameof(ExpressionConstraintsEnum.NotEquals)
+            or nameof(ExpressionConstraintsEnum.In)
+            or nameof(ExpressionConstraintsEnum.NotIn);
+
+    private static MethodCallExpression InExpression(Expression property, string name, object filterValue, bool ignoreCase)
     {
-        if (!FilterValueConverter.TryConvertMany(filterValue, prop.PropertyType, out Array values))
+        if (!FilterValueConverter.TryConvertMany(filterValue, property.Type, out Array values))
             throw new InvalidFilterValueException(
-                $"Filter value for property {prop.Name} must be a list of {prop.PropertyType.Name} values");
+                $"Filter value for property {name} must be a list of {property.Type.Name} values");
+
+        if (ignoreCase)
+            values = ((string?[])values).Select(v => v?.ToLowerInvariant()).ToArray();
 
         return Expression.Call(
-            typeof(Enumerable), nameof(Enumerable.Contains), [prop.PropertyType],
+            typeof(Enumerable), nameof(Enumerable.Contains), [property.Type],
             Expression.Constant(values), property);
     }
 
@@ -287,14 +354,14 @@ public class ExpressionBuilder<TEntity>
 
     private static (ConstantExpression Start, ConstantExpression? Next) DateDayRange(
         ConstantExpression valueConstant,
-        PropertyInfo prop,
+        Type propertyType,
+        string name,
         ExpressionConstraintsEnum constraint)
     {
-        Type propertyType = prop.PropertyType;
         Type underlying = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
         object? raw = valueConstant.Value
                       ?? throw new InvalidFilterValueException(
-                          $"Filter value for property {prop.Name} can not be converted to {propertyType.Name}");
+                          $"Filter value for property {name} can not be converted to {propertyType.Name}");
 
         if (underlying == typeof(DateTime))
         {
@@ -317,7 +384,7 @@ public class ExpressionBuilder<TEntity>
             catch (ArgumentOutOfRangeException)
             {
                 throw new InvalidFilterValueException(
-                    $"Filter value '{value}' for property {prop.Name} is out of range");
+                    $"Filter value '{value}' for property {name} is out of range");
             }
 
             DateTimeOffset? next = start.Date == DateTime.MaxValue.Date ? null : start.AddDays(1);
@@ -338,6 +405,6 @@ public class ExpressionBuilder<TEntity>
         }
 
         throw new InvalidFilterValueException(
-            $"Match mode {constraint.Name} is not applicable to property {prop.Name} of type {propertyType.Name}");
+            $"Match mode {constraint.Name} is not applicable to property {name} of type {propertyType.Name}");
     }
 }

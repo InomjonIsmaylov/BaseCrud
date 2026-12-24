@@ -1,6 +1,6 @@
 # BaseCrud frontend (Angular + PrimeNG)
 
-Self-contained guide for agents building or changing a UI that calls a **BaseCrud 10.2.x** API. The Angular app may live in another repository.
+Self-contained guide for agents building or changing a UI that calls a **BaseCrud 10.3.x** API. The Angular app may live in another repository.
 
 ## When to use
 
@@ -57,7 +57,7 @@ Field rules:
 
 - **`first`** — zero-based offset; must be **≥ 0** or `400` `validation.datatable.first-number-below-one`.
 - **`rows`** — page size; must be **≥ 1** or `400` `validation.datatable.rows-number-below-one`.
-- **`sortField`** — one entity property name (camelCase accepted; matching is case-insensitive). Unknown property → `400` `validation.datatable.invalid-sort-field`.
+- **`sortField`** — one entity property or, since **10.3.0**, a single-value field of the returned DTO (camelCase accepted; matching is case-insensitive). Unknown field → `400` `validation.datatable.invalid-sort-field`.
 - **`sortOrder`** — **`1`** ascending, **`-1`** descending; any other value is treated as descending on the server. Ties break by entity **`id`** ascending.
 - **`globalFilter`** — plain string. Since **10.2.0**, search runs only if the entity’s assembly defines **`IGlobalFilterExpression<TEntity, TKey>`**; otherwise the field is ignored. Confirm with the backend before building UI for it.
 - **`filters`** — map of filter key → `{ "value", "matchMode" }` (see cookbook). Since **10.2.0**, multiple keys are combined with **AND** (each becomes its own `Where`).
@@ -137,7 +137,7 @@ Send **every** property the rule logic needs. Omitted JSON properties deserializ
 
 | `errorKey` | Typical cause |
 |---|---|
-| `validation.datatable.invalid-filter-field` | key is not an entity property (and not handled as a rule) |
+| `validation.datatable.invalid-filter-field` | key is neither an entity property nor a queryable DTO field (and not handled as a rule) |
 | `validation.datatable.invalid-filter-value` | value not convertible or mode wrong for type |
 | `validation.datatable.invalid-match-mode` | unknown `matchMode` string |
 | `validation.datatable.invalid-rule` | unknown rule name, or value vs value-less mismatch with `AddRule` |
@@ -259,7 +259,7 @@ On **`500`**, show a generic failure message (`client.unknown` / `http.500` from
 
 ## Coordinating with backend agents
 
-- Use only **entity property names** (case-insensitive) and **registered rule names** (case-sensitive) from the backend filter class (`IFilterExpression<TEntity>`, `AddRule` — see `references/customizing.md`).
+- Use only **entity property names or single-value DTO fields** (case-insensitive) and **registered rule names** (case-sensitive) from the backend filter class (`IFilterExpression<TEntity>`, `AddRule` — see `references/customizing.md`).
 - Need a new filter shape (range, “only mine”, computed flag) → request a **named rule** with: exact rule name, value type (or value-less), and JSON shape. For object values, the backend uses `AddRule<T>` with a type that has a parameterless constructor.
 - Before shipping **global search**, confirm `IGlobalFilterExpression` exists for the entity (fixed in **10.2.0**).
 - Align **PATCH** content type and forbidden `/id` paths with backend Newtonsoft JSON Patch setup.

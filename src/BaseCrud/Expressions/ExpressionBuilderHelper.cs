@@ -36,7 +36,7 @@ public static class ExpressionBuilderHelper
 
         foreach ((string? original, bool _) in sortingExpressionArgs)
         {
-            if (!expressionBuilder.TryResolveProperty(original, out _))
+            if (!expressionBuilder.HasField(original))
                 throw new ArgumentException($"Property {original} not found in {typeof(TEntity).Name}");
         }
 

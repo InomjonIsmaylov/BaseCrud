@@ -17,7 +17,7 @@ public class PrimeTableMetaData : IDataTableMetaData
     public int Rows { get; set; }
 
     [JsonPropertyName("filters")]
-    public Dictionary<string, FilterMetadata> Filters { get; set; } = new();
+    public Dictionary<string, FilterMetadata> Filters { get; set => field = value ?? []; } = [];
 
     [JsonPropertyName("sortField")]
     [DefaultValue("id")]

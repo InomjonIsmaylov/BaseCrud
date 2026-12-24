@@ -343,4 +343,16 @@ public sealed class GetAllFilterValueTests : IDisposable
         Assert.Equal(400, result.StatusCode);
         Assert.Equal("validation.datatable.invalid-filter-value", Assert.Single(result.Errors).ErrorKey);
     }
+
+    [Fact]
+    public async Task GetAll_with_null_filters_returns_all_rows()
+    {
+        var meta = System.Text.Json.JsonSerializer.Deserialize<BaseCrud.PrimeNg.PrimeTableMetaData>(
+            """{"first":0,"rows":10,"filters":null}""")!;
+
+        var result = await _db.Service.GetAllAsync(meta, null);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(4, result.Result!.TotalItems);
+    }
 }

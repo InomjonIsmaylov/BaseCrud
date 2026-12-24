@@ -2,7 +2,7 @@
 
 ## When to use
 
-The consuming project references a BaseCrud package version below **10.2.x** (see `.csproj` / `Directory.Packages.props`) or you need release-to-release behavior notes.
+The consuming project references a BaseCrud package version below **10.3.x** (see `.csproj` / `Directory.Packages.props`) or you need release-to-release behavior notes.
 
 Read `CHANGELOG.md` in the BaseCrud repo for full detail. Summary by version:
 
@@ -58,9 +58,14 @@ Consumers staying on **net8.0** are unaffected: NuGet resolves by target framewo
   - Send date-mode values as local `yyyy-MM-dd`. For `DateTimeOffset` columns a date-only value is a UTC calendar day (previously the server's local offset); send an explicit offset to match a day in another zone.
   - Re-register custom date handling on `DateIs` / `DateIsNot` / `DateBefore` / `DateAfter` if you previously hooked only `Equals`.
 
+## 10.3.0
+
+- **Changes:** `GetAllAsync` filters and sorts by fields of the returned DTO as well (e.g. `languageCode` mapped as `t.Language.Code`); `IFilterExpression<TEntity>` works for entities with `required` members; `"filters": null` no longer fails; new opt-in `IgnoreCaseInTextFilters`.
+- **Consumer edits:** none required. Hand-written filter/sort code for navigation or computed DTO fields can be removed.
+
 ## After upgrading
 
-1. Bump `BaseCrud.ALL` (or individual packages) to the target **10.2.x** line matching your .NET major.
+1. Bump `BaseCrud.ALL` (or individual packages) to the target **10.3.x** line matching your .NET major.
 2. `dotnet build` — fix `IDtoMapping` / API breaks from older majors first.
 3. Run integration tests that cover `POST …/query`, PATCH, multi-host startup, `globalFilter`, and scoped `DeactivateByIdAsync`.
 4. Refresh frontend filter payloads per `references/frontend.md` when on 10.1+ / 10.2+.

@@ -2,6 +2,7 @@ using System.Reflection;
 using BaseCrud;
 using BaseCrud.Abstractions;
 using BaseCrud.PrimeNg;
+using Microsoft.EntityFrameworkCore;
 using WebTester.DataBase;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -34,14 +35,18 @@ builder.Services.AddSwaggerGen(options =>
     options.IncludeXmlComments(xmlPath);
 });
 builder.Services.AddDbContext<AppDbContext>();
+builder.Services.AddDbContext<CityDbContext>(o => o.UseSqlite(CityDbContext.ConnectionString));
 builder.Logging.SetMinimumLevel(LogLevel.Debug).AddConsole();
 
 builder.Services.AddBaseCrudService(new BaseCrudServiceOptions
 {
-    Assemblies = [Assembly.GetExecutingAssembly()]
+    Assemblies = [Assembly.GetExecutingAssembly()],
+    IgnoreCaseInTextFilters = builder.Configuration.GetValue<bool>("BaseCrud:IgnoreCaseInTextFilters")
 });
 
 var app = builder.Build();
+
+CityDbContext.Recreate(app.Services);
 
 app.Use(async (context, next)=>
 {

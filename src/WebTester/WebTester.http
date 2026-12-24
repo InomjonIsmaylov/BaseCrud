@@ -42,3 +42,31 @@ Accept: application/json
 ]
 
 ###
+
+### Filter by a related entity's field and sort by a computed DTO field
+POST {{WebTester_HostAddress}}/city/getall
+Content-Type: application/json
+Accept: application/json
+
+{
+  "first": 0,
+  "rows": 10,
+  "sortField": "label",
+  "sortOrder": -1,
+  "filters": { "countryCode": { "value": "uz", "matchMode": "equals" } }
+}
+
+###
+
+### Text case: no rows by default, rows with BaseCrud__IgnoreCaseInTextFilters=true
+POST {{WebTester_HostAddress}}/city/getall
+Content-Type: application/json
+Accept: application/json
+
+{
+  "first": 0,
+  "rows": 10,
+  "filters": { "countryCode": { "value": "UZ", "matchMode": "equals" } }
+}
+
+###

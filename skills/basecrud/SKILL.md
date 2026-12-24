@@ -5,7 +5,7 @@ description: Use when a .NET project references BaseCrud packages (BaseCrud, Bas
 
 # BaseCrud
 
-Written for **BaseCrud 10.2.x**.
+Written for **BaseCrud 10.3.x**.
 
 ## 0. Which side am I on?
 
@@ -15,7 +15,7 @@ Decide from **what the task changes**, not only which files exist in the repo:
 - Work is API/backend-only (entities, services, endpoints, EF) → backend path below.
 - Full-stack (same repo has both a `.csproj` and `angular.json` / `primeng`, and the task touches both) → read **both** references; start with backend (`setup.md` / `add-crud-feature.md`), then `frontend.md`.
 
-**Backend path:** find the installed BaseCrud version, then read `references/upgrading.md` if it is not 10.2.x.
+**Backend path:** find the installed BaseCrud version, then read `references/upgrading.md` if it is not 10.3.x.
 
 - **NuGet packages:** check the consumer `.csproj` / `Directory.Packages.props`, or run `dotnet list package --include-transitive` and look for `BaseCrud*`; after a build you can also search `obj/project.assets.json` for `"BaseCrud`.
 - **Project reference** to a local BaseCrud checkout (common in this monorepo): read the **top entry** in that repo’s `CHANGELOG.md` (do not infer version from random paths inside the BaseCrud source tree).
