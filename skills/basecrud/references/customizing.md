@@ -200,7 +200,7 @@ Apply the same `ProductScope` wrapper on the other virtual reads listed above.
 
 ### 2. `IFilterExpression<TEntity>`
 
-`TEntity` needs a parameterless constructor; the filter class needs one too. Discovered from `BaseCrudServiceOptions.Assemblies`. **One** `IFilterExpression<TEntity>` per entity (two implementations → `InvalidOperationException` at startup).
+The filter class needs a parameterless constructor (since 10.3.0 `TEntity` does not, so entities with `required` members work). Discovered from `BaseCrudServiceOptions.Assemblies`. **One** `IFilterExpression<TEntity>` per entity (two implementations → `InvalidOperationException` at startup).
 
 ```csharp
 using BaseCrud.Expressions;

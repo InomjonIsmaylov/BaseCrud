@@ -35,9 +35,11 @@ On **`ICrudService`**, both `GetListAsync` overloads take a **non-nullable** `IU
 Used by `GetAllAsync` (`BaseCrud.PrimeNg.PrimeTableMetaData` implements `IDataTableMetaData`):
 
 - **`First`** must be ≥ 0; **`Rows`** must be ≥ 1 — otherwise `400` with `validation.datatable.first-number-below-one` / `validation.datatable.rows-number-below-one`.
-- **Sort:** one field from `sortField`; `sortOrder == 1` is ascending, any other value is descending. Field names are matched case-insensitively to entity properties.
+- **Sort:** one field from `sortField`; `sortOrder == 1` is ascending, any other value is descending. Field names are matched case-insensitively to entity properties, then to DTO fields (see below).
 - **Order stability:** results are always ordered by entity `Id` last (tie-breaker after the caller’s sort).
-- **Filters:** combined with **AND**. Filters whose value is `null` are **skipped** (cleared PrimeNG column filters). Field names are case-insensitive entity properties. Values are converted to the property type before compare.
+- **Filters:** combined with **AND**. Filters whose value is `null` are **skipped** (cleared PrimeNG column filters). Field names are case-insensitive entity properties or DTO fields. Values are converted to the property type before compare.
+- **DTO fields (since 10.3.0):** a name that is not an entity property is looked up in the `SelectExpression` of the requested DTO, so `LanguageCode = t.Language.Code` makes `languageCode` filterable and sortable. The entity property wins on a name clash. Only single values set in `new Dto { ... }` count; collections, nested objects and `[JsonIgnore]` members stay unknown (`400`). The mapped expression must be EF-translatable, otherwise filtering or sorting by it fails with `500`.
+- **Text case (since 10.3.0):** text filters follow the database by default (PostgreSQL is case-sensitive). Set `BaseCrudServiceOptions.IgnoreCaseInTextFilters = true` for the whole app, or override `protected virtual bool IgnoreCaseInTextFilters` in one service. Custom filters, rules, global search and sorting are not affected.
 - **Global search:** since **10.2.0**, `globalFilter` applies when the entity’s assembly defines `IGlobalFilterExpression<TEntity, TKey>` (one per entity).
 - **Date match modes:** `dateIs`, `dateIsNot`, `dateBefore`, `dateAfter` compare **whole calendar days** (`dateIsNot` also matches rows with a `null` date). Legacy `is`, `isNot`, `before`, `after` compare exact date-time values.
 - **Unknown match mode:** `400` with `validation.datatable.invalid-match-mode` through `GetAllAsync`. Direct `ExpressionBuilder.BuildFilterExpression` / `GetQuery` throws `InvalidFilterValueException`. `PrimeTableMetaData.FilterExpressionMetaData` skips unknown modes; check `UnknownMatchModeFilters` if you read metadata yourself.
@@ -71,7 +73,7 @@ ServiceResult<QueryResult<ProductDto>> result = await service.GetAllAsync(meta, 
 
 - Calling `GetQuery` / `ExpressionBuilder` yourself bypasses datatable validation → exceptions instead of `400`.
 - `globalFilter` has no effect without `IGlobalFilterExpression` in the entity’s assembly (see `references/customizing.md`).
-- Custom filters apply to **entity** properties only; computed or DTO-only fields need `AddRule` (see `references/customizing.md`).
+- Custom filters (`ForProperty`) apply to **entity** properties only. DTO fields use the default comparison; for anything else use `AddRule` (see `references/customizing.md`).
 
 ## Verify
 

@@ -102,8 +102,8 @@ Keys are defined under `BaseCrud.Errors.Keys.ErrorKeys`. Status codes below matc
 | `validation.id.invalid-id-should-not-be-default` | 400 | **update** with `default(TKey)` (e.g. `Guid.Empty`) | send real id |
 | `validation.datatable.rows-number-below-one` | 400 | `rows < 1` | send `rows ≥ 1` |
 | `validation.datatable.first-number-below-one` | 400 | `first < 0` | send `first ≥ 0` |
-| `validation.datatable.invalid-sort-field` | 400 | sort field not an entity property | fix name |
-| `validation.datatable.invalid-filter-field` | 400 | filter key not an entity property | fix name or use a rule |
+| `validation.datatable.invalid-sort-field` | 400 | sort field is neither an entity property nor a queryable DTO field | fix name |
+| `validation.datatable.invalid-filter-field` | 400 | filter key is neither an entity property nor a queryable DTO field | fix name or use a rule |
 | `validation.datatable.invalid-filter-value` | 400 | value not convertible / mode not applicable to type / rule value bad type | fix value or mode |
 | `validation.datatable.invalid-match-mode` | 400 | unknown match mode | use a listed mode (see `frontend.md`) |
 | `validation.datatable.invalid-rule` | 400 | unknown rule, or value/no-value mismatch with `AddRule` / `AddRule<T>` | fix rule name or payload shape |

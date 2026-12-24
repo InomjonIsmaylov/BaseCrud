@@ -30,6 +30,12 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
     protected readonly DbSet<TEntity> Set;
     protected static readonly ExpressionBuilder<TEntity> ExpressionBuilder = new();
 
+    /// <summary>
+    /// Whether text filters ignore case. Defaults to <see cref="BaseCrudServiceOptions.IgnoreCaseInTextFilters"/>;
+    /// override to decide for one service.
+    /// </summary>
+    protected virtual bool IgnoreCaseInTextFilters => BaseCrudEntry.Options?.IgnoreCaseInTextFilters ?? false;
+
     protected BaseCrudService(
         DbContext dbContext,
         IDtoMappingRegistry mappingRegistry
@@ -75,9 +81,16 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
                     ErrorKey: ErrorKeys.Validation.Datatable.InvalidMatchMode)
             );
 
+        // Entity properties plus the fields of the requested DTO, i.e. the names the client sees in the response.
+        var expressionBuilder = new ExpressionBuilder<TEntity>(
+            MappingRegistry.Get<TEntity, TResult, TKey>().SelectExpression)
+        {
+            IgnoreCase = IgnoreCaseInTextFilters
+        };
+
         foreach (SortingExpressionMetaData sort in dataTableMeta.SortingExpressionMetaData)
         {
-            if (!ExpressionBuilder.TryResolveProperty(sort.PropertyName, out _))
+            if (!expressionBuilder.HasField(sort.PropertyName))
                 return BadRequest(
                     new DataTableValidationServiceError(
                         $"Unknown sort field '{sort.PropertyName}'",
@@ -87,7 +100,7 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
 
         foreach (FilterExpressionMetaData filter in dataTableMeta.FilterExpressionMetaData)
         {
-            if (!ExpressionBuilder.TryResolveProperty(filter.PropertyName, out _))
+            if (!expressionBuilder.HasField(filter.PropertyName))
                 return BadRequest(
                     new DataTableValidationServiceError(
                         $"Unknown filter field '{filter.PropertyName}'",
@@ -119,7 +132,7 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
 
         try
         {
-            query = GetQuery(dataTableMeta);
+            query = GetQuery(dataTableMeta, expressionBuilder);
         }
         catch (InvalidFilterValueException e)
         {
@@ -157,12 +170,21 @@ public abstract partial class BaseCrudService<TEntity, TDto, TDtoFull, TKey, TUs
         => HandleGetAllQueryAsync<TDto>(dataTableMeta, userProfile, cancellationToken, customAction);
 
     protected IQueryable<TEntity> GetQuery(IDataTableMetaData dataTableMeta)
+        => GetQuery(
+            dataTableMeta,
+            IgnoreCaseInTextFilters ? new ExpressionBuilder<TEntity> { IgnoreCase = true } : ExpressionBuilder);
+
+    /// <param name="dataTableMeta">Filters and sorting to apply</param>
+    /// <param name="expressionBuilder">Decides which field names can be used</param>
+    protected IQueryable<TEntity> GetQuery(
+        IDataTableMetaData dataTableMeta,
+        ExpressionBuilder<TEntity> expressionBuilder)
     {
         IQueryable<TEntity> query = QueryableOfUntrackedActive;
 
-        query = ExpressionBuilder.BuildFilterExpression(query, dataTableMeta);
+        query = expressionBuilder.BuildFilterExpression(query, dataTableMeta);
 
-        query = ExpressionBuilder.BuildSortingExpression(query, dataTableMeta.SortingExpressionMetaData);
+        query = expressionBuilder.BuildSortingExpression(query, dataTableMeta.SortingExpressionMetaData);
 
         // Skip/Take without OrderBy is nondeterministic. Prefer the caller sort when present;
         // always finish with Id so equal/null keys page stably.

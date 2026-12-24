@@ -3,6 +3,29 @@
 > Maintainers: a behavior change must also update `skills/basecrud/SKILL.md` (version line) and
 > `skills/basecrud/references/upgrading.md`.
 
+## 10.3.0
+
+- `GetAllAsync` can now filter and sort by fields of the returned DTO, not only by entity properties.
+  A name that is not an entity property is looked up in the `SelectExpression` of the requested DTO, so
+  `LanguageCode = t.Language.Code` makes `languageCode` work in `filters` and `sortField` with all match
+  modes. Previously such names returned `400 Bad Request`.
+  - An entity property wins over a DTO field with the same name, so existing requests are unchanged.
+  - Only single values assigned in an object initializer (`new Dto { ... }`) are available. Collections,
+    nested objects and `[JsonIgnore]` members still return `400`.
+  - The mapped expression must be translatable by EF Core. A field mapped with a custom C# method can
+    be returned, but filtering or sorting by it now fails with an EF Core translation error (HTTP 500).
+- `IFilterExpression<TEntity>` no longer requires `TEntity : new()`, so it can be used for entities with
+  `required` members (previously compiler error CS9040).
+- Added an option to ignore case in text filters, off by default:
+  `new BaseCrudServiceOptions { Assemblies = [...], IgnoreCaseInTextFilters = true }`, or override the protected
+  `IgnoreCaseInTextFilters` property in one service. It applies to `equals`, `notEquals`, `contains`, `startsWith`,
+  `endsWith`, `in` and `notIn` on text fields by comparing lower-cased values, so a plain index on the column is not
+  used; add an index on `lower(column)` for large tables. Custom filters, rules, global search and sorting are
+  not affected.
+- Fixed: a request with `"filters": null` failed with HTTP 500; it now means "no filters".
+- Added `ExpressionBuilder<TEntity>(LambdaExpression projection)`, `ExpressionBuilder<TEntity>.HasField(string)`
+  and a protected `GetQuery(IDataTableMetaData, ExpressionBuilder<TEntity>)` overload.
+
 ## 10.2.0
 
 - Fixed: sending two or more column filters (or two or more rules of the same kind) failed with an
